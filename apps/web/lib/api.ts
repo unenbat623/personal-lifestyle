@@ -15,6 +15,64 @@ export interface UserOut {
   language: string;
 }
 
+export interface Task {
+  id: string;
+  title: string;
+  description: string | null;
+  status: "planned" | "in_progress" | "completed" | "cancelled";
+  priority: "low" | "medium" | "high";
+  due_date: string | null;
+  completed_at: string | null;
+  created_at: string;
+}
+
+export interface HabitDay {
+  date: string;
+  done: boolean;
+}
+
+export interface Habit {
+  id: string;
+  name: string;
+  emoji: string;
+  color: string;
+  target_per_week: number;
+  done_today: boolean;
+  streak: number;
+  week: HabitDay[];
+}
+
+export interface Goal {
+  id: string;
+  title: string;
+  why: string | null;
+  category: string;
+  status: "active" | "completed" | "paused";
+  target_date: string | null;
+  current_value: number;
+  target_value: number;
+  unit: string | null;
+  created_at: string;
+}
+
+export interface JournalEntry {
+  id: string;
+  date: string;
+  title: string | null;
+  content: string;
+  mood: number | null;
+  gratitude: string | null;
+  updated_at: string;
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 // MVP starter keeps tokens in localStorage; move the refresh token to an
 // httpOnly cookie before production (see docs/security).
 const ACCESS_KEY = "lifeos_access_token";
@@ -37,10 +95,7 @@ export function getAccessToken(): string | null {
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(init.headers ?? {}),
-    },
+    headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
   });
   if (!res.ok) {
     let detail = `Хүсэлт амжилтгүй (${res.status})`;
@@ -50,24 +105,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     } catch {
       // keep default message
     }
-    throw new Error(detail);
+    throw new ApiError(detail, res.status);
   }
   if (res.status === 204) return undefined as T;
   return res.json();
-}
-
-export function register(email: string, password: string, name: string) {
-  return request<TokenPair>("/auth/register", {
-    method: "POST",
-    body: JSON.stringify({ email, password, name: name || null }),
-  });
-}
-
-export function login(email: string, password: string) {
-  return request<TokenPair>("/auth/login", {
-    method: "POST",
-    body: JSON.stringify({ email, password }),
-  });
 }
 
 export async function refreshTokens(): Promise<TokenPair | null> {
@@ -86,6 +127,45 @@ export async function refreshTokens(): Promise<TokenPair | null> {
   }
 }
 
+/** Authenticated request with automatic one-shot token refresh on 401. */
+async function authRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const access = getAccessToken();
+  if (!access) throw new ApiError("Нэвтрээгүй байна", 401);
+  try {
+    return await request<T>(path, {
+      ...init,
+      headers: { ...(init.headers ?? {}), Authorization: `Bearer ${access}` },
+    });
+  } catch (err) {
+    if (!(err instanceof ApiError) || err.status !== 401) throw err;
+    const refreshed = await refreshTokens();
+    if (!refreshed) throw new ApiError("Нэвтрээгүй байна", 401);
+    return request<T>(path, {
+      ...init,
+      headers: {
+        ...(init.headers ?? {}),
+        Authorization: `Bearer ${refreshed.access_token}`,
+      },
+    });
+  }
+}
+
+// ---------- Auth ----------
+
+export function register(email: string, password: string, name: string) {
+  return request<TokenPair>("/auth/register", {
+    method: "POST",
+    body: JSON.stringify({ email, password, name: name || null }),
+  });
+}
+
+export function login(email: string, password: string) {
+  return request<TokenPair>("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+}
+
 export async function logout() {
   const refresh = localStorage.getItem(REFRESH_KEY);
   if (refresh) {
@@ -101,19 +181,65 @@ export async function logout() {
   clearTokens();
 }
 
-export async function fetchMe(): Promise<UserOut> {
-  const doFetch = (token: string) =>
-    request<UserOut>("/users/me", {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+export const fetchMe = () => authRequest<UserOut>("/users/me");
 
-  const access = getAccessToken();
-  if (!access) throw new Error("Нэвтрээгүй байна");
-  try {
-    return await doFetch(access);
-  } catch {
-    const refreshed = await refreshTokens();
-    if (!refreshed) throw new Error("Нэвтрээгүй байна");
-    return doFetch(refreshed.access_token);
-  }
+// ---------- Tasks ----------
+
+export const listTasks = () => authRequest<Task[]>("/tasks");
+export const createTask = (data: {
+  title: string;
+  description?: string;
+  priority?: string;
+  due_date?: string | null;
+}) => authRequest<Task>("/tasks", { method: "POST", body: JSON.stringify(data) });
+export const updateTask = (id: string, data: Record<string, unknown>) =>
+  authRequest<Task>(`/tasks/${id}`, { method: "PATCH", body: JSON.stringify(data) });
+export const deleteTask = (id: string) =>
+  authRequest<void>(`/tasks/${id}`, { method: "DELETE" });
+
+// ---------- Habits ----------
+
+export const listHabits = () => authRequest<Habit[]>("/habits");
+export const createHabit = (data: {
+  name: string;
+  emoji?: string;
+  color?: string;
+  target_per_week?: number;
+}) => authRequest<Habit>("/habits", { method: "POST", body: JSON.stringify(data) });
+export const toggleHabit = (id: string, date: string) =>
+  authRequest<Habit>(`/habits/${id}/toggle`, {
+    method: "POST",
+    body: JSON.stringify({ date }),
+  });
+export const deleteHabit = (id: string) =>
+  authRequest<void>(`/habits/${id}`, { method: "DELETE" });
+
+// ---------- Goals ----------
+
+export const listGoals = () => authRequest<Goal[]>("/goals");
+export const createGoal = (data: Record<string, unknown>) =>
+  authRequest<Goal>("/goals", { method: "POST", body: JSON.stringify(data) });
+export const updateGoal = (id: string, data: Record<string, unknown>) =>
+  authRequest<Goal>(`/goals/${id}`, { method: "PATCH", body: JSON.stringify(data) });
+export const deleteGoal = (id: string) =>
+  authRequest<void>(`/goals/${id}`, { method: "DELETE" });
+
+// ---------- Journal ----------
+
+export const listJournal = (limit = 30) =>
+  authRequest<JournalEntry[]>(`/journal?limit=${limit}`);
+export const getJournal = (date: string) =>
+  authRequest<JournalEntry>(`/journal/${date}`);
+export const upsertJournal = (
+  date: string,
+  data: { title?: string | null; content: string; mood?: number | null; gratitude?: string | null }
+) => authRequest<JournalEntry>(`/journal/${date}`, { method: "PUT", body: JSON.stringify(data) });
+
+// ---------- Helpers ----------
+
+export function todayStr(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate()
+  ).padStart(2, "0")}`;
 }

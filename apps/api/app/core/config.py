@@ -1,0 +1,34 @@
+from functools import lru_cache
+from typing import List
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    ENV: str = "development"
+    APP_NAME: str = "Personal Life OS API"
+    API_V1_PREFIX: str = "/api/v1"
+
+    DATABASE_URL: str = "postgresql+psycopg2://lifeos:lifeos@localhost:5432/lifeos"
+
+    SECRET_KEY: str = "dev-only-secret-change-me-0000000000000000"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 30
+
+    CORS_ORIGINS: List[str] = ["http://localhost:3000"]
+
+    @field_validator("SECRET_KEY")
+    @classmethod
+    def secret_key_not_default_in_production(cls, v: str, info) -> str:
+        env = info.data.get("ENV", "development")
+        if env == "production" and v == "dev-only-secret-change-me-0000000000000000":
+            raise ValueError("SECRET_KEY must be set to a strong value in production")
+        return v
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

@@ -1,0 +1,11 @@
+{
+  "name": "personal-life-os",
+  "private": true,
+  "workspaces": ["apps/web", "packages/*"],
+  "scripts": {
+    "dev:web": "npm run dev --workspace @lifeos/web",
+    "build:web": "npm run build --workspace @lifeos/web",
+    "dev:api": "cd apps/api && .venv/bin/uvicorn app.main:app --reload --port 8000",
+    "test:api": "cd apps/api && .venv/bin/python -m pytest tests -q"
+  }
+}

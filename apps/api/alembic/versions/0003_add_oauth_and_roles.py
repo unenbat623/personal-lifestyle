@@ -15,14 +15,25 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column("users", sa.Column("role", sa.String(20), nullable=False, server_default="user"))
-    op.add_column(
-        "users", sa.Column("auth_provider", sa.String(20), nullable=False, server_default="email")
-    )
-    op.add_column("users", sa.Column("google_id", sa.String(255), nullable=True))
-    op.add_column("users", sa.Column("avatar_url", sa.String(512), nullable=True))
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    columns = [c["name"] for c in inspector.get_columns("users")]
+    indexes = [idx["name"] for idx in inspector.get_indexes("users")]
+
+    if "role" not in columns:
+        op.add_column("users", sa.Column("role", sa.String(20), nullable=False, server_default="user"))
+    if "auth_provider" not in columns:
+        op.add_column(
+            "users", sa.Column("auth_provider", sa.String(20), nullable=False, server_default="email")
+        )
+    if "google_id" not in columns:
+        op.add_column("users", sa.Column("google_id", sa.String(255), nullable=True))
+    if "ix_users_google_id" not in indexes:
+        op.create_index("ix_users_google_id", "users", ["google_id"], unique=True)
+    if "avatar_url" not in columns:
+        op.add_column("users", sa.Column("avatar_url", sa.String(512), nullable=True))
+
     op.alter_column("users", "hashed_password", existing_type=sa.String(255), nullable=True)
-    op.create_index("ix_users_google_id", "users", ["google_id"], unique=True)
 
 
 def downgrade() -> None:

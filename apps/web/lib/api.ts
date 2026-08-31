@@ -11,6 +11,9 @@ export interface UserOut {
   id: string;
   email: string;
   name: string | null;
+  role: "user" | "admin";
+  avatar_url: string | null;
+  auth_provider: "email" | "google";
   timezone: string;
   language: string;
 }
@@ -163,6 +166,13 @@ export function login(email: string, password: string) {
   return request<TokenPair>("/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
+  });
+}
+
+export function loginWithGoogle(idToken: string) {
+  return request<TokenPair>("/auth/google", {
+    method: "POST",
+    body: JSON.stringify({ id_token: idToken }),
   });
 }
 

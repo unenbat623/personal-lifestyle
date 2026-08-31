@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.core.security import create_access_token
 from app.db.session import get_db
 from app.schemas.auth import (
+    GoogleAuthRequest,
     LoginRequest,
     LogoutRequest,
     RefreshRequest,
@@ -38,6 +39,18 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
         user = auth_service.authenticate(db, payload.email, payload.password)
     except AuthError as e:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=e.message)
+    refresh_token, _ = auth_service.create_session(db, user, _user_agent(request))
+    return TokenPair(
+        access_token=create_access_token(user.id), refresh_token=refresh_token
+    )
+
+
+@router.post("/google", response_model=TokenPair)
+def google_auth(payload: GoogleAuthRequest, request: Request, db: Session = Depends(get_db)):
+    try:
+        user = auth_service.authenticate_google(db, payload.id_token)
+    except AuthError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message)
     refresh_token, _ = auth_service.create_session(db, user, _user_agent(request))
     return TokenPair(
         access_token=create_access_token(user.id), refresh_token=refresh_token

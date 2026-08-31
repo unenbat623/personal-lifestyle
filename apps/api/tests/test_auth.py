@@ -84,3 +84,61 @@ def test_logout_revokes_session(client):
 
     res2 = client.post("/api/v1/auth/refresh", json={"refresh_token": refresh})
     assert res2.status_code == 401
+
+
+def test_google_auth_new_user_and_token(client):
+    token_payload = "test_google:sub=google-12345,email=guser@example.com,name=Google User,picture=https://lh3.google.com/pic.jpg,email_verified=true"
+    res = client.post("/api/v1/auth/google", json={"id_token": token_payload})
+    assert res.status_code == 200
+    body = res.json()
+    assert "access_token" in body
+    assert "refresh_token" in body
+
+    # Verify user profile
+    me_res = client.get("/api/v1/users/me", headers={"Authorization": f"Bearer {body['access_token']}"})
+    assert me_res.status_code == 200
+    me_data = me_res.json()
+    assert me_data["email"] == "guser@example.com"
+    assert me_data["name"] == "Google User"
+    assert me_data["role"] == "user"
+    assert me_data["auth_provider"] == "google"
+    assert me_data["avatar_url"] == "https://lh3.google.com/pic.jpg"
+
+
+def test_google_auth_links_existing_email(client):
+    # Register regular email account
+    client.post("/api/v1/auth/register", json={"email": "existing@example.com", "password": "password123", "name": "Existing"})
+
+    # Sign in with same email via Google
+    token_payload = "test_google:sub=google-99999,email=existing@example.com,name=Existing,picture=https://lh3.google.com/p.png,email_verified=true"
+    res = client.post("/api/v1/auth/google", json={"id_token": token_payload})
+    assert res.status_code == 200
+    body = res.json()
+
+    me_res = client.get("/api/v1/users/me", headers={"Authorization": f"Bearer {body['access_token']}"})
+    assert me_res.status_code == 200
+    assert me_res.json()["email"] == "existing@example.com"
+
+
+def test_admin_role_authorization(client, db_session):
+    from app.models.user import User
+    from sqlalchemy import select
+
+    # Register standard user
+    reg = client.post("/api/v1/auth/register", json=REGISTER_PAYLOAD)
+    access = reg.json()["access_token"]
+
+    # Non-admin cannot list all users
+    res = client.get("/api/v1/users", headers={"Authorization": f"Bearer {access}"})
+    assert res.status_code == 403
+
+    # Promote to admin via test db_session
+    user = db_session.scalar(select(User).where(User.email == REGISTER_PAYLOAD["email"]))
+    user.role = "admin"
+    db_session.commit()
+
+    # Now admin can list all users
+    res_admin = client.get("/api/v1/users", headers={"Authorization": f"Bearer {access}"})
+    assert res_admin.status_code == 200
+    users = res_admin.json()
+    assert len(users) >= 1

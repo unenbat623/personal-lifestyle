@@ -33,9 +33,21 @@ export default function SettingsPage() {
             <span className="text-slate-400">Цагийн бүс</span>
             <span>{user.timezone}</span>
           </div>
-          <div className="flex justify-between">
+          <div className="flex justify-between border-b border-white/[0.05] pb-3">
             <span className="text-slate-400">Хэл</span>
             <span>{user.language === "mn" ? "Монгол" : user.language}</span>
+          </div>
+          <div className="flex justify-between border-b border-white/[0.05] pb-3">
+            <span className="text-slate-400">Албан ёсны эрх</span>
+            <span className={`font-semibold ${user.role === "admin" ? "text-amber-400" : "text-slate-200"}`}>
+              {user.role === "admin" ? "Админ (Admin)" : "Хэрэглэгч (User)"}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-slate-400">Нэвтрэх хэлбэр</span>
+            <span className="text-slate-200">
+              {user.auth_provider === "google" ? "Google OAuth" : "Имэйл / Нууц үг"}
+            </span>
           </div>
         </div>
       </div>

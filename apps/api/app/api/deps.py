@@ -33,3 +33,12 @@ def get_current_user(
             detail="Хэрэглэгч олдсонгүй",
         )
     return user
+
+
+def get_current_admin_user(current_user: User = Depends(get_current_user)) -> User:
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Энэ үйлдлийг хийхэд админ эрх шаардлагатай",
+        )
+    return current_user

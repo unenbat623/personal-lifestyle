@@ -69,9 +69,29 @@ export default function AppShell({
           })}
         </nav>
         <div className="border-t border-white/[0.06] pt-3">
-          <div className="mb-2 px-2">
-            <p className="truncate text-sm font-medium">{user.name ?? "Хэрэглэгч"}</p>
-            <p className="truncate text-xs text-slate-500">{user.email}</p>
+          <div className="mb-3 flex items-center gap-3 px-2">
+            {user.avatar_url ? (
+              <img
+                src={user.avatar_url}
+                alt={user.name ?? "Avatar"}
+                className="h-9 w-9 rounded-full object-cover ring-1 ring-white/20"
+              />
+            ) : (
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-tr from-indigo-600 to-violet-500 text-xs font-bold text-white uppercase">
+                {(user.name ?? user.email)[0]}
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <p className="truncate text-sm font-medium">{user.name ?? "Хэрэглэгч"}</p>
+                {user.role === "admin" && (
+                  <span className="rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-400">
+                    Admin
+                  </span>
+                )}
+              </div>
+              <p className="truncate text-xs text-slate-500">{user.email}</p>
+            </div>
           </div>
           <button
             onClick={onLogout}

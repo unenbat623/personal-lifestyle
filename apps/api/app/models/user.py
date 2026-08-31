@@ -21,8 +21,14 @@ class User(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
-    hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
-    name: Mapped[Optional[str]] = mapped_column(String(120))
+    hashed_password: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    name: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    role: Mapped[str] = mapped_column(String(20), default="user", nullable=False)
+    auth_provider: Mapped[str] = mapped_column(String(20), default="email", nullable=False)
+    google_id: Mapped[Optional[str]] = mapped_column(
+        String(255), unique=True, index=True, nullable=True
+    )
+    avatar_url: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
     timezone: Mapped[str] = mapped_column(String(64), default="Asia/Ulaanbaatar")
     language: Mapped[str] = mapped_column(String(8), default="mn")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)

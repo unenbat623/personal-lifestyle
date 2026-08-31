@@ -22,6 +22,10 @@ class LogoutRequest(BaseModel):
     refresh_token: str
 
 
+class GoogleAuthRequest(BaseModel):
+    id_token: str
+
+
 class TokenPair(BaseModel):
     access_token: str
     refresh_token: str
@@ -34,5 +38,8 @@ class UserOut(BaseModel):
     id: str
     email: EmailStr
     name: Optional[str] = None
+    role: str = "user"
+    avatar_url: Optional[str] = None
+    auth_provider: str = "email"
     timezone: str
     language: str

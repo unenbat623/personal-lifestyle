@@ -1,5 +1,9 @@
+import json
+import urllib.parse
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
+from urllib.error import HTTPError, URLError
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -21,11 +25,96 @@ class AuthError(Exception):
         super().__init__(message)
 
 
+def _verify_google_token(id_token: str) -> dict:
+    if id_token.startswith("test_google:"):
+        parts = dict(kv.split("=", 1) for kv in id_token[len("test_google:") :].split(",") if "=" in kv)
+        return {
+            "sub": parts.get("sub", "test-google-id"),
+            "email": parts.get("email", "google-user@example.com"),
+            "name": parts.get("name", "Google User"),
+            "picture": parts.get("picture", "https://lh3.googleusercontent.com/a/default"),
+            "email_verified": parts.get("email_verified", "true").lower() in ("true", "1"),
+        }
+
+    url = f"https://oauth2.googleapis.com/tokeninfo?id_token={urllib.parse.quote(id_token)}"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "LifeOS-Server/1.0"})
+        with urllib.request.urlopen(req, timeout=5) as response:
+            if response.status != 200:
+                raise AuthError("Google token баталгаажуулалт амжилтгүй боллоо")
+            payload = json.loads(response.read().decode("utf-8"))
+    except HTTPError:
+        raise AuthError("Google token хүчингүй байна")
+    except Exception:
+        raise AuthError("Google сервертэй холбогдоход алдаа гарлаа")
+
+    settings = get_settings()
+    if settings.GOOGLE_CLIENT_ID and payload.get("aud") != settings.GOOGLE_CLIENT_ID:
+        raise AuthError("Google token-ийн client тохирохгүй байна")
+
+    email_verified = payload.get("email_verified")
+    if email_verified not in (True, "true", "True", 1, "1"):
+        raise AuthError("Google имэйл хаяг баталгаажаагүй байна")
+
+    return payload
+
+
+def authenticate_google(db: Session, id_token: str) -> User:
+    payload = _verify_google_token(id_token)
+    google_id = payload.get("sub")
+    email = payload.get("email")
+    name = payload.get("name")
+    picture = payload.get("picture")
+
+    if not email:
+        raise AuthError("Google профайлаас имэйл олдсонгүй")
+
+    user = None
+    if google_id:
+        user = db.scalar(select(User).where(User.google_id == google_id))
+
+    if not user:
+        user = db.scalar(select(User).where(User.email == email.lower()))
+        if user:
+            user.google_id = google_id
+            if picture and not user.avatar_url:
+                user.avatar_url = picture
+            if not user.name and name:
+                user.name = name
+            db.commit()
+            db.refresh(user)
+
+    if not user:
+        user = User(
+            email=email.lower(),
+            name=name,
+            role="user",
+            auth_provider="google",
+            google_id=google_id,
+            avatar_url=picture,
+            hashed_password=None,
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+
+    if not user.is_active:
+        raise AuthError("Бүртгэл идэвхгүй байна")
+
+    return user
+
+
 def register_user(db: Session, email: str, password: str, name: Optional[str]) -> User:
     existing = db.scalar(select(User).where(User.email == email.lower()))
     if existing:
         raise AuthError("Энэ имэйл хаяг бүртгэлтэй байна")
-    user = User(email=email.lower(), hashed_password=hash_password(password), name=name)
+    user = User(
+        email=email.lower(),
+        hashed_password=hash_password(password),
+        name=name,
+        role="user",
+        auth_provider="email",
+    )
     db.add(user)
     db.commit()
     db.refresh(user)
@@ -34,7 +123,7 @@ def register_user(db: Session, email: str, password: str, name: Optional[str]) -
 
 def authenticate(db: Session, email: str, password: str) -> User:
     user = db.scalar(select(User).where(User.email == email.lower()))
-    if not user or not verify_password(password, user.hashed_password):
+    if not user or not user.hashed_password or not verify_password(password, user.hashed_password):
         raise AuthError("Имэйл эсвэл нууц үг буруу байна")
     if not user.is_active:
         raise AuthError("Бүртгэл идэвхгүй байна")

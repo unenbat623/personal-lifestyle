@@ -142,3 +142,39 @@ def test_admin_role_authorization(client, db_session):
     assert res_admin.status_code == 200
     users = res_admin.json()
     assert len(users) >= 1
+
+
+def test_password_reset_flow(client):
+    # 1. Register user
+    client.post("/api/v1/auth/register", json=REGISTER_PAYLOAD)
+
+    # 2. Request forgot password
+    res = client.post("/api/v1/auth/forgot-password", json={"email": REGISTER_PAYLOAD["email"]})
+    assert res.status_code == 200
+    reset_token = res.json()["reset_token"]
+    assert reset_token
+
+    # 3. Reset password
+    res_reset = client.post(
+        "/api/v1/auth/reset-password",
+        json={
+            "email": REGISTER_PAYLOAD["email"],
+            "token": reset_token,
+            "new_password": "brandnewpassword999",
+        },
+    )
+    assert res_reset.status_code == 200
+
+    # 4. Old password fails
+    res_old = client.post(
+        "/api/v1/auth/login",
+        json={"email": REGISTER_PAYLOAD["email"], "password": REGISTER_PAYLOAD["password"]},
+    )
+    assert res_old.status_code == 401
+
+    # 5. New password succeeds
+    res_new = client.post(
+        "/api/v1/auth/login",
+        json={"email": REGISTER_PAYLOAD["email"], "password": "brandnewpassword999"},
+    )
+    assert res_new.status_code == 200

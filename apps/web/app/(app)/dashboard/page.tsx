@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { useUser } from "../layout";
+import { useUser } from "@/lib/useUser";
 import {
   createTask,
   listGoals,

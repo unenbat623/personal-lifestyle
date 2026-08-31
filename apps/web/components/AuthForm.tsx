@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { GoogleIcon } from "@/components/icons";
@@ -33,19 +34,24 @@ declare global {
   }
 }
 
+type ErrorType = "duplicate_email" | "generic" | null;
+
 export default function AuthForm({ mode }: { mode: "login" | "register" }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [errorType, setErrorType] = useState<ErrorType>(null);
   const [loading, setLoading] = useState(false);
+  const [googleLoaded, setGoogleLoaded] = useState(false);
   const googleBtnRef = useRef<HTMLDivElement>(null);
 
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
   async function handleGoogleToken(idToken: string) {
     setError(null);
+    setErrorType(null);
     setLoading(true);
     try {
       const tokens = await loginWithGoogle(idToken);
@@ -53,6 +59,7 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
       router.push("/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Google нэвтрэлт амжилтгүй боллоо");
+      setErrorType("generic");
     } finally {
       setLoading(false);
     }
@@ -61,41 +68,60 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
   useEffect(() => {
     if (!googleClientId) return;
 
+    const existingScript = document.getElementById("gsi-client-script");
+    if (existingScript) {
+      if (window.google && googleBtnRef.current) {
+        initGoogleButton();
+      }
+      return;
+    }
+
     const script = document.createElement("script");
+    script.id = "gsi-client-script";
     script.src = "https://accounts.google.com/gsi/client";
     script.async = true;
     script.defer = true;
     script.onload = () => {
-      if (window.google && googleBtnRef.current) {
-        window.google.accounts.id.initialize({
-          client_id: googleClientId,
-          callback: (response: { credential: string }) => {
-            if (response.credential) {
-              handleGoogleToken(response.credential);
-            }
-          },
-        });
-        window.google.accounts.id.renderButton(googleBtnRef.current, {
-          theme: "filled_black",
-          size: "large",
-          text: mode === "login" ? "signin_with" : "signup_with",
-          shape: "rectangular",
-          width: "100%",
-        });
-      }
+      setGoogleLoaded(true);
+      initGoogleButton();
     };
     document.body.appendChild(script);
 
     return () => {
-      if (document.body.contains(script)) {
-        document.body.removeChild(script);
-      }
+      // keep script for page navigation; don't remove
     };
-  }, [googleClientId, mode]);
+  }, [googleClientId]);
+
+  function initGoogleButton() {
+    if (!window.google || !googleBtnRef.current || !googleClientId) return;
+    window.google.accounts.id.initialize({
+      client_id: googleClientId,
+      callback: (response: { credential: string }) => {
+        if (response.credential) {
+          handleGoogleToken(response.credential);
+        }
+      },
+    });
+    window.google.accounts.id.renderButton(googleBtnRef.current, {
+      theme: "filled_black",
+      size: "large",
+      text: mode === "login" ? "signin_with" : "signup_with",
+      shape: "rectangular",
+      width: googleBtnRef.current.offsetWidth || 320,
+    });
+  }
+
+  // Re-render button when ref becomes available
+  useEffect(() => {
+    if (googleLoaded && googleBtnRef.current) {
+      initGoogleButton();
+    }
+  }, [googleLoaded]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setErrorType(null);
     setLoading(true);
     try {
       const tokens =
@@ -105,38 +131,37 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
       saveTokens(tokens);
       router.push("/dashboard");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Алдаа гарлаа");
+      const msg = err instanceof Error ? err.message : "Алдаа гарлаа";
+      setError(msg);
+      if (
+        mode === "register" &&
+        (msg.includes("бүртгэлтэй") || msg.includes("Conflict") || msg.includes("409"))
+      ) {
+        setErrorType("duplicate_email");
+      } else {
+        setErrorType("generic");
+      }
     } finally {
       setLoading(false);
     }
   }
 
-  function handleGoogleCustomClick() {
-    if (!googleClientId) {
-      // In dev mode or when client ID is not configured yet
-      setError(
-        "Google OAuth тохируулахын тулд .env файлд NEXT_PUBLIC_GOOGLE_CLIENT_ID утгыг оруулна уу."
-      );
-      return;
-    }
-    if (window.google) {
-      window.google.accounts.id.prompt();
-    }
-  }
-
   return (
     <div className="flex w-full flex-col gap-4">
-      {/* Official Google Sign-In Button */}
+      {/* Google Sign-In */}
       <div className="flex flex-col gap-2">
-        <div ref={googleBtnRef} id="google-signin-btn" className="w-full min-h-[40px] flex justify-center" />
-        
-        {/* Custom Fallback / Direct Google Button */}
-        {(!googleClientId || !window?.google) && (
+        {googleClientId ? (
+          <div
+            ref={googleBtnRef}
+            id="google-signin-btn"
+            className="w-full min-h-[44px] flex justify-center"
+          />
+        ) : (
           <button
             type="button"
-            onClick={handleGoogleCustomClick}
-            disabled={loading}
-            className="flex w-full items-center justify-center gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white"
+            disabled
+            className="flex w-full items-center justify-center gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-slate-400 cursor-not-allowed"
+            title="Google Client ID тохируулаагүй байна"
           >
             <GoogleIcon className="text-lg" />
             <span>Google-ээр {mode === "login" ? "нэвтрэх" : "бүртгүүлэх"}</span>
@@ -154,7 +179,7 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
         </span>
       </div>
 
-      {/* Email Password Form */}
+      {/* Email/Password Form */}
       <form onSubmit={onSubmit} className="flex w-full flex-col gap-3">
         {mode === "register" && (
           <input
@@ -183,9 +208,30 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
           maxLength={128}
           required
         />
-        {error && (
+
+        {/* Error messages */}
+        {error && errorType === "duplicate_email" ? (
+          <div className="rounded-xl bg-rose-500/10 px-3 py-2.5 text-sm text-rose-400">
+            <p className="font-medium">⚠️ {error}</p>
+            <div className="mt-2 flex gap-2">
+              <Link
+                href={`/login?email=${encodeURIComponent(email)}`}
+                className="flex-1 rounded-lg bg-indigo-500/20 px-3 py-1.5 text-center text-xs font-medium text-indigo-300 hover:bg-indigo-500/30"
+              >
+                Нэвтрэх 👉
+              </Link>
+              <Link
+                href={`/forgot-password?email=${encodeURIComponent(email)}`}
+                className="flex-1 rounded-lg bg-white/5 px-3 py-1.5 text-center text-xs font-medium text-slate-300 hover:bg-white/10"
+              >
+                Нууц үг сэргээх 🔑
+              </Link>
+            </div>
+          </div>
+        ) : error ? (
           <p className="rounded-xl bg-rose-500/10 px-3 py-2 text-sm text-rose-400">{error}</p>
-        )}
+        ) : null}
+
         <button type="submit" disabled={loading} className="btn-primary mt-1">
           {loading ? "Түр хүлээнэ үү…" : mode === "login" ? "Нэвтрэх" : "Бүртгүүлэх"}
         </button>

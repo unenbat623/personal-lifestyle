@@ -13,12 +13,17 @@ export default function LoginPage() {
           <p className="mt-1 text-sm text-slate-500">LifeOS-д нэвтэрнэ үү</p>
         </div>
         <AuthForm mode="login" />
-        <p className="mt-6 text-center text-sm text-slate-500">
-          Бүртгэлгүй юу?{" "}
-          <Link href="/register" className="font-medium text-indigo-400 hover:underline">
-            Бүртгүүлэх
+        <div className="mt-6 flex flex-col items-center gap-2">
+          <Link href="/forgot-password" className="text-sm text-indigo-400 hover:underline">
+            Нууц үгээ мартсан уу?
           </Link>
-        </p>
+          <p className="text-sm text-slate-500">
+            Бүртгэлгүй юу?{" "}
+            <Link href="/register" className="font-medium text-indigo-400 hover:underline">
+              Бүртгүүлэх
+            </Link>
+          </p>
+        </div>
       </div>
     </main>
   );

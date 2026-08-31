@@ -176,6 +176,20 @@ export function loginWithGoogle(idToken: string) {
   });
 }
 
+export function forgotPassword(email: string) {
+  return request<{ message: string; reset_token?: string }>("/auth/forgot-password", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
+export function resetPassword(email: string, token: string, newPassword: string) {
+  return request<{ message: string }>("/auth/reset-password", {
+    method: "POST",
+    body: JSON.stringify({ email, token, new_password: newPassword }),
+  });
+}
+
 export async function logout() {
   const refresh = localStorage.getItem(REFRESH_KEY);
   if (refresh) {

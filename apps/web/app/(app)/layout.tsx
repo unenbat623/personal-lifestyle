@@ -1,17 +1,10 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import AppShell from "@/components/AppShell";
 import { fetchMe, type UserOut } from "@/lib/api";
-
-const UserContext = createContext<UserOut | null>(null);
-
-export function useUser(): UserOut {
-  const user = useContext(UserContext);
-  if (!user) throw new Error("useUser must be used inside the app layout");
-  return user;
-}
+import { UserContext } from "@/lib/UserContext";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();

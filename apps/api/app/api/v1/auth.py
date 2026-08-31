@@ -4,11 +4,14 @@ from sqlalchemy.orm import Session
 from app.core.security import create_access_token
 from app.db.session import get_db
 from app.schemas.auth import (
+    ForgotPasswordRequest,
     GoogleAuthRequest,
     LoginRequest,
     LogoutRequest,
+    MessageResponse,
     RefreshRequest,
     RegisterRequest,
+    ResetPasswordRequest,
     TokenPair,
 )
 from app.services import auth_service
@@ -72,3 +75,24 @@ def refresh(payload: RefreshRequest, db: Session = Depends(get_db)):
 def logout(payload: LogoutRequest, db: Session = Depends(get_db)):
     auth_service.revoke_session(db, payload.refresh_token)
     return None
+
+
+@router.post("/forgot-password", response_model=MessageResponse)
+def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    try:
+        token = auth_service.request_password_reset(db, payload.email)
+        return MessageResponse(
+            message="Нууц үг сэргээх холбоос бэлэн боллоо",
+            reset_token=token,
+        )
+    except AuthError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message)
+
+
+@router.post("/reset-password", response_model=MessageResponse)
+def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db)):
+    try:
+        auth_service.reset_password(db, payload.email, payload.token, payload.new_password)
+        return MessageResponse(message="Нууц үг амжилттай солигдлоо. Та шинэ нууц үгээрээ нэвтэрнэ үү.")
+    except AuthError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message)

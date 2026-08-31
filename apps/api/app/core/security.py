@@ -66,6 +66,30 @@ def decode_access_token(token: str) -> Optional[str]:
     return payload.get("sub")
 
 
+def create_password_reset_token(email: str, expires_minutes: int = 60) -> str:
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": email.lower(),
+        "type": "password_reset",
+        "iat": now,
+        "exp": now + timedelta(minutes=expires_minutes),
+    }
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm=JWT_ALGORITHM)
+
+
+def decode_password_reset_token(token: str) -> Optional[str]:
+    """Return email, or None if token is invalid/expired/not a reset token."""
+    settings = get_settings()
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[JWT_ALGORITHM])
+    except jwt.PyJWTError:
+        return None
+    if payload.get("type") != "password_reset":
+        return None
+    return payload.get("sub")
+
+
 def generate_refresh_token() -> str:
     return secrets.token_urlsafe(48)
 

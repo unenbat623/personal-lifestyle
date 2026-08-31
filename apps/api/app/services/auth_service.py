@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.security import (
+    create_password_reset_token,
+    decode_password_reset_token,
     generate_refresh_token,
     hash_password,
     hash_refresh_token,
@@ -186,3 +188,26 @@ def revoke_session(db: Session, refresh_token: str) -> None:
     if session and session.revoked_at is None:
         session.revoked_at = datetime.now(timezone.utc)
         db.commit()
+
+
+def request_password_reset(db: Session, email: str) -> str:
+    user = db.scalar(select(User).where(User.email == email.lower()))
+    if not user:
+        raise AuthError("Энэ имэйл хаягтай бүртгэл олдсонгүй")
+    if not user.is_active:
+        raise AuthError("Бүртгэл идэвхгүй байна")
+    token = create_password_reset_token(user.email)
+    return token
+
+
+def reset_password(db: Session, email: str, token: str, new_password: str) -> User:
+    token_email = decode_password_reset_token(token)
+    if not token_email or token_email.lower() != email.lower():
+        raise AuthError("Нууц үг сэргээх холбоос хүчингүй эсвэл хугацаа нь дууссан байна")
+    user = db.scalar(select(User).where(User.email == email.lower()))
+    if not user or not user.is_active:
+        raise AuthError("Хэрэглэгч олдсонгүй")
+    user.hashed_password = hash_password(new_password)
+    db.commit()
+    db.refresh(user)
+    return user

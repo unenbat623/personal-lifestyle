@@ -87,6 +87,7 @@ def authenticate_google(db: Session, id_token: str) -> User:
     if not user:
         user = User(
             email=email.lower(),
+            username=email.lower(),
             name=name,
             role="user",
             auth_provider="google",
@@ -110,6 +111,7 @@ def register_user(db: Session, email: str, password: str, name: Optional[str]) -
         raise AuthError("Энэ имэйл хаяг бүртгэлтэй байна")
     user = User(
         email=email.lower(),
+        username=email.lower(),
         hashed_password=hash_password(password),
         name=name,
         role="user",

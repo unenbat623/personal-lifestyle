@@ -9,6 +9,7 @@ import {
   FlameIcon,
   HomeIcon,
   LogoutIcon,
+  NewsIcon,
   SettingsIcon,
   TargetIcon,
   TasksIcon,
@@ -21,6 +22,7 @@ const NAV = [
   { href: "/habits", label: "Дадал", icon: FlameIcon },
   { href: "/goals", label: "Зорилго", icon: TargetIcon },
   { href: "/journal", label: "Тэмдэглэл", icon: BookIcon },
+  { href: "/blog", label: "Блог", icon: NewsIcon },
   { href: "/settings", label: "Тохиргоо", icon: SettingsIcon },
 ];
 

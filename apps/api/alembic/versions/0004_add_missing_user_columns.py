@@ -1,4 +1,4 @@
-"""add missing user columns
+"""add missing user columns and relax legacy constraints
 
 Revision ID: 0004
 Revises: 0003
@@ -16,6 +16,22 @@ depends_on = None
 
 def upgrade() -> None:
     conn = op.get_bind()
+    # Drop NOT NULL on any legacy columns like username if present in existing DB
+    conn.execute(
+        sa.text(
+            """
+        DO $$
+        BEGIN
+            IF EXISTS (
+                SELECT 1 FROM information_schema.columns 
+                WHERE table_name = 'users' AND column_name = 'username'
+            ) THEN
+                ALTER TABLE users ALTER COLUMN username DROP NOT NULL;
+            END IF;
+        END $$;
+        """
+        )
+    )
     conn.execute(sa.text("ALTER TABLE users ADD COLUMN IF NOT EXISTS name VARCHAR(120)"))
     conn.execute(sa.text("ALTER TABLE users ADD COLUMN IF NOT EXISTS hashed_password VARCHAR(255)"))
     conn.execute(sa.text("ALTER TABLE users ADD COLUMN IF NOT EXISTS role VARCHAR(20) DEFAULT 'user' NOT NULL"))

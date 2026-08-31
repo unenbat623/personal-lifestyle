@@ -33,7 +33,13 @@ def upgrade() -> None:
     if "avatar_url" not in columns:
         op.add_column("users", sa.Column("avatar_url", sa.String(512), nullable=True))
 
-    op.alter_column("users", "hashed_password", existing_type=sa.String(255), nullable=True)
+    if "hashed_password" in columns:
+        try:
+            op.alter_column("users", "hashed_password", existing_type=sa.String(255), nullable=True)
+        except Exception:
+            pass
+    else:
+        op.add_column("users", sa.Column("hashed_password", sa.String(255), nullable=True))
 
 
 def downgrade() -> None:

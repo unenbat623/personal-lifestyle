@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "personal-lifestyle",
+  "account_id": "443e287f504a7a5e3157e2e63a6e98c3",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "assets": { "directory": "dist/client", "not_found_handling": "none", "binding": "ASSETS" },
+  // Replace database_id with the id that `wrangler d1 create personal-lifestyle` prints.
+  "d1_databases": [{ "binding": "DB", "database_name": "personal-lifestyle", "database_id": "7fb04cff-c515-4087-9a82-95f4d5b3b655" }],
+  // Requests per minute. AUTH_LIMIT counts per IP address, WRITE_LIMIT per signed-in user.
+  "ratelimits": [
+    { "name": "AUTH_LIMIT", "namespace_id": "33601", "simple": { "limit": 10, "period": 60 } },
+    { "name": "WRITE_LIMIT", "namespace_id": "33602", "simple": { "limit": 60, "period": 60 } }
+  ],
+  // The public address, used in the links of password reset emails.
+  "vars": { "APP_URL": "https://personal-lifestyle.batbaatarunenbat20.workers.dev" },
+  "observability": { "enabled": true }
+}

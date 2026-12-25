@@ -1,5 +1,5 @@
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
+// The API runs in the same Worker as this app.
+const API_BASE = "/api/v1";
 
 export interface TokenPair {
   access_token: string;
@@ -114,7 +114,15 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return res.json();
 }
 
-export async function refreshTokens(): Promise<TokenPair | null> {
+let refreshing: Promise<TokenPair | null> | null = null;
+
+/** A refresh token works once, so requests that expire together must share one refresh. */
+export function refreshTokens(): Promise<TokenPair | null> {
+  refreshing ??= exchangeRefreshToken().finally(() => (refreshing = null));
+  return refreshing;
+}
+
+async function exchangeRefreshToken(): Promise<TokenPair | null> {
   const refresh = localStorage.getItem(REFRESH_KEY);
   if (!refresh) return null;
   try {
@@ -124,7 +132,9 @@ export async function refreshTokens(): Promise<TokenPair | null> {
     });
     saveTokens(tokens);
     return tokens;
-  } catch {
+  } catch (err) {
+    // Being offline or rate limited does not end the session.
+    if (!(err instanceof ApiError) || err.status !== 401) throw err;
     clearTokens();
     return null;
   }
@@ -155,6 +165,9 @@ async function authRequest<T>(path: string, init: RequestInit = {}): Promise<T> 
 
 // ---------- Auth ----------
 
+export const fetchAuthConfig = () =>
+  request<{ google_client_id: string | null; email: boolean }>("/auth/config");
+
 export function register(email: string, password: string, name: string) {
   return request<TokenPair>("/auth/register", {
     method: "POST",
@@ -177,7 +190,7 @@ export function loginWithGoogle(idToken: string) {
 }
 
 export function forgotPassword(email: string) {
-  return request<{ message: string; reset_token?: string }>("/auth/forgot-password", {
+  return request<{ message: string }>("/auth/forgot-password", {
     method: "POST",
     body: JSON.stringify({ email }),
   });

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { GoogleIcon } from "@/components/icons";
-import { login, loginWithGoogle, register, saveTokens } from "@/lib/api";
+import { fetchAuthConfig, login, loginWithGoogle, register, saveTokens } from "@/lib/api";
 
 declare global {
   interface Window {
@@ -47,7 +47,13 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [googleLoaded, setGoogleLoaded] = useState(false);
   const googleBtnRef = useRef<HTMLDivElement>(null);
 
-  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+  const [googleClientId, setGoogleClientId] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchAuthConfig()
+      .then((config) => setGoogleClientId(config.google_client_id))
+      .catch(() => {});
+  }, []);
 
   async function handleGoogleToken(idToken: string) {
     setError(null);

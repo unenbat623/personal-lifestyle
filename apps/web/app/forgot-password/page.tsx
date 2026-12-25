@@ -11,19 +11,14 @@ function ForgotPasswordForm() {
   const [email, setEmail] = useState(initialEmail);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [resetToken, setResetToken] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
+  const [success, setSuccess] = useState<string | null>(null);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setLoading(true);
     try {
-      const res = await forgotPassword(email);
-      setSuccess(true);
-      if (res.reset_token) {
-        setResetToken(res.reset_token);
-      }
+      setSuccess((await forgotPassword(email)).message);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Хүсэлт амжилтгүй боллоо");
     } finally {
@@ -46,19 +41,11 @@ function ForgotPasswordForm() {
       {success ? (
         <div className="flex flex-col gap-4">
           <div className="rounded-xl bg-emerald-500/10 p-4 text-sm text-emerald-300">
-            <p className="font-medium">✅ Сэргээх холбоос бэлэн боллоо!</p>
+            <p className="font-medium">✅ {success}</p>
             <p className="mt-1 text-xs text-slate-400">
-              Та доорх товч дээр дарж шинэ нууц үгээ тохируулна уу.
+              Имэйл дэх холбоосоор орж шинэ нууц үгээ тохируулна уу.
             </p>
           </div>
-          <Link
-            href={`/reset-password?email=${encodeURIComponent(email)}&token=${encodeURIComponent(
-              resetToken || ""
-            )}`}
-            className="btn-primary flex items-center justify-center text-center"
-          >
-            Шинэ нууц үг тохируулах 👉
-          </Link>
           <Link
             href="/login"
             className="text-center text-sm text-slate-400 hover:text-white"

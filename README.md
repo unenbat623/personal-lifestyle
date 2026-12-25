@@ -6,54 +6,46 @@ AI-д суурилсан хувийн амьдралын удирдлагын с
 
 ## Бүтэц
 
+Вэб ба API нэг Cloudflare Worker дээр ажиллана (vinext, Hono, D1).
+
 ```text
-apps/
-  web/        Next.js 15 + TypeScript + Tailwind 4 (PWA-д бэлэн)
-  api/        FastAPI + SQLAlchemy 2.0 + Alembic
-  worker/     (Phase 5+) queue consumers
-  scheduler/  (Phase 5+) cron jobs
-  admin/      (Phase 9) admin portal
-packages/     shared types, ui, config (нэмэгдэнэ)
-infrastructure/  docker, nginx, monitoring, deployment
-docs/         architecture, api, database, security, product
+apps/web/
+  app/, components/, lib/   Next.js + TypeScript + Tailwind 4
+  worker/                   API (Hono): /api/v1/*, /health
+  migrations/               D1 schema
+  test/                     API тест
+docs/                       төлөвлөгөө
 ```
 
 ## Хөгжүүлэлтийн орчин
 
-### Шаардлага
-- Node.js 20+, Python 3.9+, Docker (Postgres/Redis/MinIO-д)
+Node.js 22+ хэрэгтэй. Бүх командыг `apps/web` дотор ажиллуулна.
 
-### Infrastructure асаах
-```bash
-cp .env.example .env
-docker compose up -d postgres redis minio
-```
-
-### Backend (API)
-```bash
-cd apps/api
-python3 -m venv .venv
-.venv/bin/pip install -r requirements-dev.txt
-.venv/bin/alembic upgrade head        # migrations
-.venv/bin/uvicorn app.main:app --reload --port 8000
-```
-
-Тест: `.venv/bin/python -m pytest tests -q`
-
-### Frontend (Web)
 ```bash
 cd apps/web
 npm install
-npm run dev    # http://localhost:3000
+cp .env.example .dev.vars     # SECRET_KEY-д `openssl rand -hex 32`-ийн үр дүнг бичнэ
+npm run db:migrate:local
+npm run dev                   # http://localhost:5173
+npm test
 ```
 
-## Одоогийн байдал (Phase 1)
+## Production
 
-- ✅ Monorepo scaffold + docker-compose (Postgres+pgvector, Redis, MinIO)
-- ✅ Authentication: register / login / refresh (rotation) / logout / me
-  - PBKDF2-SHA256 password hashing, JWT access (15 мин), opaque refresh token (hash-аар хадгалагдана, 30 хоног)
-- ✅ Alembic migration (`users`, `auth_sessions`)
-- ✅ Backend тест 8/8
-- ✅ Next.js: landing, login, register, dashboard shell (token refresh-тэй API client)
+1. `npx wrangler d1 create personal-lifestyle`, id-г `wrangler.jsonc`-д бичнэ
+2. `npm run db:migrate`
+3. `npm run deploy`
+4. `npx wrangler secret put SECRET_KEY` (заавал, 32+ тэмдэгт; үүнгүйгээр хэн ч нэвтэрч чадахгүй)
 
-Дараагийн алхам: CI pipeline, rate limiting, user profile/settings — [plan.md §12](docs/product/plan.md).
+Нэмэлт түлхүүрүүд (`.env.example`):
+
+- `GOOGLE_CLIENT_ID` — Google-ээр нэвтрэх. OAuth client-ийн "Authorized JavaScript origins"-д сайтын хаягийг нэмнэ.
+- `RESEND_API_KEY`, `EMAIL_FROM` — нууц үг сэргээх имэйл. Эдгээргүй бол хуудас "тохируулагдаагүй" гэж хэлнэ.
+
+Админ болгох (эхлээд сайтаар бүртгүүлнэ):
+
+```bash
+npx wrangler d1 execute DB --remote --command "UPDATE users SET role = 'admin' WHERE email = 'you@example.com'"
+```
+
+Дараагийн алхам: [plan.md §12](docs/product/plan.md).

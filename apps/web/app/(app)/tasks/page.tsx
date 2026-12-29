@@ -9,6 +9,7 @@ import {
   updateTask,
   type Task,
 } from "@/lib/api";
+import { saved, showError } from "@/lib/errors";
 import { CheckIcon, PlusIcon, TrashIcon } from "@/components/icons";
 
 const PRIORITY_LABEL: Record<string, string> = { high: "Яаралтай", medium: "Дунд", low: "Бага" };
@@ -27,14 +28,14 @@ export default function TasksPage() {
 
   const today = todayStr();
   const reload = useCallback(() => {
-    listTasks().then(setTasks).catch(() => {});
+    listTasks().then(setTasks).catch(showError);
   }, []);
   useEffect(reload, [reload]);
 
   async function onCreate(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) return;
-    await createTask({ title: title.trim(), priority, due_date: dueDate || null });
+    if (!(await saved(createTask({ title: title.trim(), priority, due_date: dueDate || null })))) return;
     setTitle("");
     setDueDate("");
     reload();
@@ -43,13 +44,14 @@ export default function TasksPage() {
   async function onToggle(task: Task) {
     const status = task.status === "completed" ? "planned" : "completed";
     setTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, status } : t)));
-    await updateTask(task.id, { status });
+    await saved(updateTask(task.id, { status }));
     reload();
   }
 
   async function onDelete(id: string) {
+    if (!confirm("Энэ ажлыг устгах уу?")) return;
     setTasks((prev) => prev.filter((t) => t.id !== id));
-    await deleteTask(id);
+    await saved(deleteTask(id), reload);
   }
 
   const open = tasks.filter((t) => t.status !== "completed" && t.status !== "cancelled");
@@ -64,6 +66,7 @@ export default function TasksPage() {
       <li className="group flex items-center gap-3 rounded-xl px-2 py-2.5 transition hover:bg-white/[0.03]">
         <button
           onClick={() => onToggle(task)}
+          aria-label={task.status === "completed" ? "Дуусаагүй болгох" : "Дууссан болгох"}
           className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${
             task.status === "completed"
               ? "border-indigo-500 bg-indigo-500 text-white"
@@ -87,7 +90,8 @@ export default function TasksPage() {
         </span>
         <button
           onClick={() => onDelete(task.id)}
-          className="text-slate-600 opacity-0 transition hover:text-rose-400 group-hover:opacity-100"
+          className="text-slate-600 transition hover:text-rose-400 focus-visible:opacity-100 group-hover:opacity-100 pointer-fine:opacity-0"
+          aria-label="Устгах"
         >
           <TrashIcon className="text-[16px]" />
         </button>
@@ -115,6 +119,7 @@ export default function TasksPage() {
         <input
           className="input min-w-40 flex-1"
           placeholder="Шинэ ажил…"
+          maxLength={255}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
         />

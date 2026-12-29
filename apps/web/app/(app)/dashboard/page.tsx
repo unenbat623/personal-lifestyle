@@ -17,6 +17,7 @@ import {
   type JournalEntry,
   type Task,
 } from "@/lib/api";
+import { saved, showError } from "@/lib/errors";
 import { CheckIcon, ChevronRightIcon, PlusIcon } from "@/components/icons";
 
 const WEEKDAYS = ["Ням", "Даваа", "Мягмар", "Лхагва", "Пүрэв", "Баасан", "Бямба"];
@@ -58,18 +59,18 @@ export default function DashboardPage() {
   const [habits, setHabits] = useState<Habit[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [journal, setJournal] = useState<JournalEntry | null>(null);
-  const [weather, setWeather] = useState<Weather | null>(null);
+  const [weather, setWeather] = useState<Weather | "failed" | null>(null);
   const [newTask, setNewTask] = useState("");
 
   const today = todayStr();
 
   const reload = useCallback(() => {
-    listTasks().then(setTasks).catch(() => {});
-    listHabits().then(setHabits).catch(() => {});
-    listGoals().then(setGoals).catch(() => {});
+    listTasks().then(setTasks).catch(showError);
+    listHabits().then(setHabits).catch(showError);
+    listGoals().then(setGoals).catch(showError);
     listJournal(1)
       .then((entries) => setJournal(entries.find((e) => e.date === today) ?? null))
-      .catch(() => {});
+      .catch(showError);
   }, [today]);
 
   useEffect(reload, [reload]);
@@ -96,7 +97,7 @@ export default function DashboardPage() {
           tmin: Math.round(d.daily.temperature_2m_min[0]),
         })
       )
-      .catch(() => {});
+      .catch(() => setWeather("failed"));
   }, []);
 
   const todayTasks = tasks.filter(
@@ -119,7 +120,7 @@ export default function DashboardPage() {
   async function onQuickAdd(e: React.FormEvent) {
     e.preventDefault();
     if (!newTask.trim()) return;
-    await createTask({ title: newTask.trim(), due_date: today });
+    if (!(await saved(createTask({ title: newTask.trim(), due_date: today })))) return;
     setNewTask("");
     reload();
   }
@@ -127,16 +128,16 @@ export default function DashboardPage() {
   async function onToggleTask(task: Task) {
     const status = task.status === "completed" ? "planned" : "completed";
     setTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, status } : t)));
-    await updateTask(task.id, { status });
+    await saved(updateTask(task.id, { status }));
     reload();
   }
 
   async function onToggleHabit(habit: Habit) {
-    const updated = await toggleHabit(habit.id, today);
-    setHabits((prev) => prev.map((h) => (h.id === habit.id ? updated : h)));
+    const updated = await saved(toggleHabit(habit.id, today));
+    if (updated) setHabits((prev) => prev.map((h) => (h.id === habit.id ? updated.value : h)));
   }
 
-  const wc = weather ? WEATHER_CODES[weather.code] ?? ["🌡", "—"] : null;
+  const wc = weather && weather !== "failed" ? WEATHER_CODES[weather.code] ?? ["🌡", "—"] : null;
 
   return (
     <div className="space-y-6">
@@ -178,7 +179,7 @@ export default function DashboardPage() {
           </div>
         </div>
         <div className="card">
-          <p className="text-xs font-medium text-slate-400">Хамгийн урт streak</p>
+          <p className="text-xs font-medium text-slate-400">Хамгийн урт цуврал</p>
           <div className="mt-2 flex items-baseline gap-1">
             <span className="text-3xl font-bold text-amber-400">{bestStreak}</span>
             <span className="text-xs text-slate-500">хоног 🔥</span>
@@ -186,7 +187,9 @@ export default function DashboardPage() {
         </div>
         <div className="card">
           <p className="text-xs font-medium text-slate-400">Цаг агаар · УБ</p>
-          {weather && wc ? (
+          {weather === "failed" ? (
+            <p className="mt-2 text-sm text-slate-500">Мэдээлэл авч чадсангүй</p>
+          ) : weather && wc ? (
             <div className="mt-1">
               <div className="flex items-center gap-2">
                 <span className="text-2xl">{wc[0]}</span>
@@ -215,6 +218,7 @@ export default function DashboardPage() {
             <input
               className="input"
               placeholder="Шинэ ажил нэмэх…"
+              maxLength={255}
               value={newTask}
               onChange={(e) => setNewTask(e.target.value)}
             />
@@ -291,7 +295,7 @@ export default function DashboardPage() {
                   </button>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{h.name}</p>
-                    <p className="text-xs text-slate-500">{h.streak} хоног streak</p>
+                    <p className="text-xs text-slate-500">{h.streak} хоног дараалан</p>
                   </div>
                 </li>
               ))}

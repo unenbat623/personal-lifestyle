@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { GoogleIcon } from "@/components/icons";
-import { fetchAuthConfig, login, loginWithGoogle, register, saveTokens } from "@/lib/api";
+import { ApiError, fetchAuthConfig, login, loginWithGoogle, register, saveTokens } from "@/lib/api";
 
 declare global {
   interface Window {
@@ -50,6 +50,7 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [googleClientId, setGoogleClientId] = useState<string | null>(null);
 
   useEffect(() => {
+    setEmail(new URLSearchParams(window.location.search).get("email") ?? "");
     fetchAuthConfig()
       .then((config) => setGoogleClientId(config.google_client_id))
       .catch(() => {});
@@ -137,7 +138,7 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
       saveTokens(tokens);
       router.push("/dashboard");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Алдаа гарлаа";
+      const msg = err instanceof ApiError ? err.message : "Сервертэй холбогдож чадсангүй. Интернэтээ шалгана уу.";
       setError(msg);
       if (
         mode === "register" &&

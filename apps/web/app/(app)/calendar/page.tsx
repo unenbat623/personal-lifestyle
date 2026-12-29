@@ -10,6 +10,7 @@ import {
   type JournalEntry,
   type Task,
 } from "@/lib/api";
+import { saved, showError } from "@/lib/errors";
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 
 const MONTHS = [
@@ -35,8 +36,8 @@ export default function CalendarPage() {
   const [journal, setJournal] = useState<JournalEntry[]>([]);
 
   useEffect(() => {
-    listTasks().then(setTasks).catch(() => {});
-    listJournal(100).then(setJournal).catch(() => {});
+    listTasks().then(setTasks).catch(showError);
+    listJournal(100).then(setJournal).catch(showError);
   }, []);
 
   const tasksByDate = useMemo(() => {
@@ -67,7 +68,9 @@ export default function CalendarPage() {
   async function onToggle(task: Task) {
     const status = task.status === "completed" ? "planned" : "completed";
     setTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, status } : t)));
-    await updateTask(task.id, { status });
+    await saved(updateTask(task.id, { status }), () =>
+      setTasks((prev) => prev.map((t) => (t.id === task.id ? task : t)))
+    );
   }
 
   return (

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createHabit, deleteHabit, listHabits, toggleHabit, type Habit } from "@/lib/api";
+import { saved, showError } from "@/lib/errors";
 import { PlusIcon, TrashIcon } from "@/components/icons";
 
 const EMOJIS = ["✅", "🏃", "📚", "💧", "🧘", "🏋️", "🥗", "😴", "✍️", "🎸", "🧹", "💊"];
@@ -13,26 +14,27 @@ export default function HabitsPage() {
   const [emoji, setEmoji] = useState("✅");
 
   const reload = useCallback(() => {
-    listHabits().then(setHabits).catch(() => {});
+    listHabits().then(setHabits).catch(showError);
   }, []);
   useEffect(reload, [reload]);
 
   async function onCreate(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
-    await createHabit({ name: name.trim(), emoji });
+    if (!(await saved(createHabit({ name: name.trim(), emoji })))) return;
     setName("");
     reload();
   }
 
   async function onToggleDay(habit: Habit, date: string) {
-    const updated = await toggleHabit(habit.id, date);
-    setHabits((prev) => prev.map((h) => (h.id === habit.id ? updated : h)));
+    const updated = await saved(toggleHabit(habit.id, date));
+    if (updated) setHabits((prev) => prev.map((h) => (h.id === habit.id ? updated.value : h)));
   }
 
   async function onDelete(id: string) {
+    if (!confirm("Энэ дадлыг тэмдэглэгээтэй нь хамт устгах уу?")) return;
     setHabits((prev) => prev.filter((h) => h.id !== id));
-    await deleteHabit(id);
+    await saved(deleteHabit(id), reload);
   }
 
   return (
@@ -57,6 +59,7 @@ export default function HabitsPage() {
         <input
           className="input min-w-40 flex-1"
           placeholder="Шинэ дадал… (ж: Өглөө бүр гүйх)"
+          maxLength={120}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
@@ -81,7 +84,7 @@ export default function HabitsPage() {
                 <div className="min-w-32 flex-1">
                   <p className="font-medium">{h.name}</p>
                   <p className="text-xs text-slate-500">
-                    🔥 {h.streak} хоног streak · энэ 7 хоногт {weekDone}/{h.target_per_week}
+                    🔥 {h.streak} хоног дараалан · энэ 7 хоногт {weekDone}/{h.target_per_week}
                   </p>
                 </div>
                 <div className="flex gap-1.5">
@@ -106,7 +109,8 @@ export default function HabitsPage() {
                 </div>
                 <button
                   onClick={() => onDelete(h.id)}
-                  className="text-slate-600 opacity-0 transition hover:text-rose-400 group-hover:opacity-100"
+                  className="text-slate-600 transition hover:text-rose-400 focus-visible:opacity-100 group-hover:opacity-100 pointer-fine:opacity-0"
+                  aria-label="Устгах"
                 >
                   <TrashIcon className="text-[16px]" />
                 </button>

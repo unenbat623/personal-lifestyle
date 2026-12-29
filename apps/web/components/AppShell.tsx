@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { logout, type UserOut } from "@/lib/api";
+import { ERROR_EVENT } from "@/lib/errors";
 import {
   BookIcon,
   CalendarIcon,
@@ -12,6 +14,7 @@ import {
   SettingsIcon,
   TargetIcon,
   TasksIcon,
+  XIcon,
 } from "@/components/icons";
 
 const NAV = [
@@ -33,6 +36,14 @@ export default function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const onError = (e: Event) => setError((e as CustomEvent<string>).detail);
+    window.addEventListener(ERROR_EVENT, onError);
+    return () => window.removeEventListener(ERROR_EVENT, onError);
+  }, []);
+  useEffect(() => setError(""), [pathname]);
 
   async function onLogout() {
     await logout();
@@ -103,12 +114,33 @@ export default function AppShell({
 
       {/* Content */}
       <div className="flex-1 pb-20 md:ml-60 md:pb-0">
+        <header className="flex items-center justify-between px-4 pt-[calc(1rem_+_env(safe-area-inset-top))] md:hidden">
+          <Link href="/dashboard" className="flex items-center gap-2">
+            <img src="/icon.svg" alt="" className="h-8 w-8" />
+            <span className="font-bold tracking-tight">LifeOS</span>
+          </Link>
+          <Link href="/settings" aria-label="Тохиргоо" className="flex h-11 w-11 items-center justify-center text-slate-400">
+            <SettingsIcon className="text-[22px]" />
+          </Link>
+        </header>
         <main className="mx-auto max-w-6xl p-4 md:p-8">{children}</main>
       </div>
 
+      {error && (
+        <div
+          role="alert"
+          className="fixed inset-x-4 bottom-24 z-50 mx-auto flex max-w-md items-center gap-3 rounded-xl border border-rose-500/40 bg-[#1c1220] px-4 py-3 text-sm text-rose-200 shadow-xl md:bottom-6"
+        >
+          <span className="flex-1">{error}</span>
+          <button onClick={() => setError("")} aria-label="Хаах" className="p-1">
+            <XIcon />
+          </button>
+        </div>
+      )}
+
       {/* Mobile bottom nav */}
       <nav className="fixed inset-x-0 bottom-0 z-20 flex border-t border-white/[0.06] bg-black/40 backdrop-blur-xl md:hidden">
-        {NAV.slice(0, 5).map(({ href, label, icon: Ico }) => {
+        {NAV.slice(0, 6).map(({ href, label, icon: Ico }) => {
           const active = pathname.startsWith(href);
           return (
             <Link

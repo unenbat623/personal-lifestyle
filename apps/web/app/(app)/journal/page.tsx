@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { showError } from "@/lib/errors";
 import {
+  ApiError,
   getJournal,
   listJournal,
   todayStr,
@@ -18,30 +20,46 @@ export default function JournalPage() {
   const [content, setContent] = useState("");
   const [gratitude, setGratitude] = useState("");
   const [mood, setMood] = useState<number | null>(null);
+  // Saving is possible only once the stored entry is on screen, so it cannot be overwritten unseen.
+  const [loaded, setLoaded] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
 
   const reloadList = useCallback(() => {
-    listJournal(30).then(setEntries).catch(() => {});
+    listJournal(30).then(setEntries).catch(showError);
   }, []);
   useEffect(reloadList, [reloadList]);
 
   useEffect(() => {
+    let current = true;
     setSavedAt(null);
+    setLoaded(false);
     getJournal(date)
-      .then((e) => {
-        setTitle(e.title ?? "");
-        setContent(e.content);
-        setGratitude(e.gratitude ?? "");
-        setMood(e.mood);
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 404) return null;
+        throw err;
       })
-      .catch(() => {
-        setTitle("");
-        setContent("");
-        setGratitude("");
-        setMood(null);
-      });
+      .then((e) => {
+        if (!current) return;
+        setTitle(e?.title ?? "");
+        setContent(e?.content ?? "");
+        setGratitude(e?.gratitude ?? "");
+        setMood(e?.mood ?? null);
+        setDirty(false);
+        setLoaded(true);
+      })
+      .catch((err) => current && showError(err));
+    return () => {
+      current = false;
+    };
   }, [date]);
+
+  function openDate(next: string) {
+    if (!next || next === date) return;
+    if (dirty && !confirm("Хадгалаагүй өөрчлөлт алга болно. Үргэлжлүүлэх үү?")) return;
+    setDate(next);
+  }
 
   async function onSave() {
     setSaving(true);
@@ -53,7 +71,10 @@ export default function JournalPage() {
         gratitude: gratitude || null,
       });
       setSavedAt(new Date().toLocaleTimeString("mn-MN", { hour: "2-digit", minute: "2-digit" }));
+      setDirty(false);
       reloadList();
+    } catch (err) {
+      showError(err);
     } finally {
       setSaving(false);
     }
@@ -71,13 +92,18 @@ export default function JournalPage() {
               className="input w-auto"
               value={date}
               max={todayStr()}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={(e) => openDate(e.target.value)}
             />
             <div className="flex gap-1.5">
               {MOODS.map((m, i) => (
                 <button
                   key={m}
-                  onClick={() => setMood(mood === i + 1 ? null : i + 1)}
+                  disabled={!loaded}
+                  aria-label={`Сэтгэл санаа ${i + 1}/5`}
+                  onClick={() => {
+                    setMood(mood === i + 1 ? null : i + 1);
+                    setDirty(true);
+                  }}
                   className={`flex h-10 w-10 items-center justify-center rounded-xl border text-xl transition ${
                     mood === i + 1
                       ? "border-indigo-400 bg-indigo-500/20 scale-110"
@@ -94,23 +120,36 @@ export default function JournalPage() {
             className="input text-base font-semibold"
             placeholder="Гарчиг (заавал биш)"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            disabled={!loaded}
+            maxLength={255}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              setDirty(true);
+            }}
           />
           <textarea
             className="input min-h-48 resize-y"
             placeholder="Өнөөдөр юу болов? Юу бодож байна?…"
             value={content}
-            onChange={(e) => setContent(e.target.value)}
+            disabled={!loaded}
+            onChange={(e) => {
+              setContent(e.target.value);
+              setDirty(true);
+            }}
           />
           <textarea
             className="input min-h-20 resize-y"
             placeholder="🙏 Талархаж буй зүйлс…"
             value={gratitude}
-            onChange={(e) => setGratitude(e.target.value)}
+            disabled={!loaded}
+            onChange={(e) => {
+              setGratitude(e.target.value);
+              setDirty(true);
+            }}
           />
           <div className="flex items-center justify-between">
             <span className="text-xs text-slate-500">{savedAt && `Хадгалсан · ${savedAt}`}</span>
-            <button onClick={onSave} disabled={saving} className="btn-primary">
+            <button onClick={onSave} disabled={saving || !loaded} className="btn-primary">
               {saving ? "Хадгалж байна…" : "Хадгалах"}
             </button>
           </div>
@@ -125,7 +164,7 @@ export default function JournalPage() {
               {entries.map((e) => (
                 <li key={e.id}>
                   <button
-                    onClick={() => setDate(e.date)}
+                    onClick={() => openDate(e.date)}
                     className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-white/[0.04] ${
                       e.date === date ? "bg-white/[0.05]" : ""
                     }`}

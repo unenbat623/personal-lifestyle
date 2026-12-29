@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createGoal, deleteGoal, listGoals, updateGoal, type Goal } from "@/lib/api";
+import { saved, showError } from "@/lib/errors";
 import { PlusIcon, TrashIcon, XIcon } from "@/components/icons";
 
 const CATEGORIES: Record<string, [string, string]> = {
@@ -27,21 +28,22 @@ export default function GoalsPage() {
   });
 
   const reload = useCallback(() => {
-    listGoals().then(setGoals).catch(() => {});
+    listGoals().then(setGoals).catch(showError);
   }, []);
   useEffect(reload, [reload]);
 
   async function onCreate(e: React.FormEvent) {
     e.preventDefault();
     if (!form.title.trim()) return;
-    await createGoal({
+    const created = await saved(createGoal({
       title: form.title.trim(),
       why: form.why || null,
       category: form.category,
       target_value: Number(form.target_value) || 100,
       unit: form.unit || null,
       target_date: form.target_date || null,
-    });
+    }));
+    if (!created) return;
     setForm({ title: "", why: "", category: "personal", target_value: "100", unit: "", target_date: "" });
     setShowForm(false);
     reload();
@@ -53,12 +55,13 @@ export default function GoalsPage() {
     setGoals((prev) =>
       prev.map((g) => (g.id === goal.id ? { ...g, current_value, status } : g))
     );
-    await updateGoal(goal.id, { current_value, status });
+    await saved(updateGoal(goal.id, { current_value, status }), reload);
   }
 
   async function onDelete(id: string) {
+    if (!confirm("Энэ зорилгыг устгах уу?")) return;
     setGoals((prev) => prev.filter((g) => g.id !== id));
-    await deleteGoal(id);
+    await saved(deleteGoal(id), reload);
   }
 
   const active = goals.filter((g) => g.status !== "completed");
@@ -75,7 +78,8 @@ export default function GoalsPage() {
           </span>
           <button
             onClick={() => onDelete(g.id)}
-            className="text-slate-600 opacity-0 transition hover:text-rose-400 group-hover:opacity-100"
+            className="text-slate-600 transition hover:text-rose-400 focus-visible:opacity-100 group-hover:opacity-100 pointer-fine:opacity-0"
+            aria-label="Устгах"
           >
             <TrashIcon className="text-[16px]" />
           </button>
@@ -108,7 +112,12 @@ export default function GoalsPage() {
             </button>
           </div>
         ) : (
-          <p className="mt-4 text-center text-sm font-medium text-emerald-400">🎉 Биелсэн!</p>
+          <div className="mt-4 flex items-center justify-between gap-2">
+            <p className="text-center text-sm font-medium text-emerald-400">🎉 Биелсэн!</p>
+            <button onClick={() => onProgress(g, -1)} className="btn-ghost !py-1.5" title="Ахицыг нэгээр буцаах">
+              −1
+            </button>
+          </div>
         )}
         {g.target_date && (
           <p className="mt-3 text-xs text-slate-500">🗓 Дуусах: {g.target_date}</p>
@@ -131,6 +140,7 @@ export default function GoalsPage() {
           <input
             className="input sm:col-span-2"
             placeholder="Зорилго… (ж: 12 ном унших)"
+            maxLength={255}
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
           />
@@ -168,6 +178,7 @@ export default function GoalsPage() {
           <input
             className="input"
             placeholder="Нэгж (ж: ном, кг, км)"
+            maxLength={30}
             value={form.unit}
             onChange={(e) => setForm({ ...form, unit: e.target.value })}
           />

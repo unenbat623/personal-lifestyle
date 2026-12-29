@@ -53,9 +53,9 @@ export default function SettingsPage() {
       </div>
 
       <div className="card">
-        <h2 className="card-title">🔐 Session</h2>
+        <h2 className="card-title">🔐 Нэвтрэлт</h2>
         <p className="mb-4 text-sm text-slate-500">
-          Гарах товч дарахад энэ төхөөрөмжийн session хүчингүй болно.
+          Гарах товч дарахад энэ төхөөрөмж дээрх нэвтрэлт дуусна.
         </p>
         <button onClick={onLogout} className="btn-ghost text-rose-400 hover:!bg-rose-500/10">
           <LogoutIcon /> Гарах
@@ -63,7 +63,7 @@ export default function SettingsPage() {
       </div>
 
       <p className="text-center text-xs text-slate-600">
-        LifeOS v0.2 · Phase 2 — Core Productivity
+        LifeOS
       </p>
     </div>
   );

@@ -13,9 +13,7 @@ export default function Home() {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center p-8">
       <div className="w-full max-w-3xl text-center">
-        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-500 text-xl font-bold text-white">
-          L
-        </span>
+        <img src="/icon.svg" alt="" className="mx-auto h-16 w-16" />
         <h1 className="mt-6 text-5xl font-bold tracking-tight">
           Life<span className="bg-gradient-to-r from-indigo-400 to-violet-400 bg-clip-text text-transparent">OS</span>
         </h1>

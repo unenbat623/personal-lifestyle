@@ -44,9 +44,7 @@ export default function AppShell({
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-white/[0.06] bg-black/20 p-4 backdrop-blur-xl md:flex">
         <Link href="/dashboard" className="mb-8 flex items-center gap-2.5 px-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 text-sm font-bold text-white">
-            L
-          </span>
+          <img src="/icon.svg" alt="" className="h-9 w-9" />
           <span className="text-base font-bold tracking-tight">LifeOS</span>
         </Link>
         <nav className="flex flex-1 flex-col gap-1">

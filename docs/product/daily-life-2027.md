@@ -27,7 +27,7 @@ Existing: Dashboard, Calendar (task due dates), Tasks, Habits, Goals, Journal, S
 
 ## Remaining and decisions
 
-- No actual Google OAuth or Cloudflare production migration was run in development. Real credentials and consent are required. Mock API tests prove local behavior only.
+- Cloudflare production migration and deployment have been verified (see release record below). Real Google OAuth credentials and consent are still required. Mock API tests prove the Google flow locally only.
 - No automated Apple Health/bank capture. A browser PWA cannot silently access HealthKit or bank data; build native permissions-based connector or explicit import. For other data, log manually until a provider is explicitly connected.
 - Contacts / Drive: add opt-in selective imports and consent screens only when use cases are established, not wholesale collection.
 - Next release: personal finance budgets/debt/savings; workout sets and progress; food history; language learning plan; career CRM/portfolio; trips with saved budgets; custom recurring schedules and reminders; weekly and quarterly reflections; import/restore and paged data portability, retention, account deletion and encrypted backups.
@@ -41,3 +41,12 @@ Existing: Dashboard, Calendar (task due dates), Tasks, Habits, Goals, Journal, S
 - Gmail list/filter: https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list
 - Calendar events: https://developers.google.com/workspace/calendar/api/v3/reference/events/list
 - Tasks list: https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/list
+
+## Production release record — 2027-01-02 (Asia/Ulaanbaatar)
+
+- GitHub PR #1 merged to main; CI workflow [lifeos-production.yml](../../.github/workflows/lifeos-production.yml) added. CI verifies dependencies, types, tests, local D1 migrations and production build. Production is deliberately manual and main-only, with a required confirmation of the D1 backup/migrations. It uses a Worker-scoped Cloudflare deployment credential stored only in the repository's encrypted Actions secret.
+- Existing production D1 Time Travel recovery point verified before applying the additive `0002_daily.sql` through the D1 console; all five new tables and the activity index verified, then the migration ledger registered `0002_daily.sql`. Existing tables were not dropped or rewritten.
+- [Production GitHub Actions run #2](https://github.com/unenbat623/personal-lifestyle/actions/runs/53205403980): verification, deploy and HTTP smoke check passed. Cloudflare deployment version `2d29097b` was Ready with 100% production traffic. Live `/daily` correctly redirected unauthenticated visitors to sign-in. Signed-in UI and real OAuth sync not yet verified.
+- Hourly cron `15 * * * *` confirmed in Worker settings. It is a no-op until Google integration credentials and a user-approved connection exist. Cloudflare's existing app secret was retained. No secret value or private data is recorded here.
+- Google Cloud Console access returned HTTP 403 in the available browser. OAuth client and API setup remain outstanding; do not label automatic Google import as operational until consent and a real successful sync are verified.
+- For later production releases: verify a fresh D1 recovery point, apply and verify new migrations separately, then manually dispatch the workflow with the database confirmation checked. Keep the deployment token restricted to this Worker; do not grant account-wide storage or other app access. Roll back Worker version in Cloudflare if a release fails; only restore D1 to a specific bookmark after assessing any later writes and obtaining approval.

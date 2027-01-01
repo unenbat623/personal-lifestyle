@@ -156,6 +156,7 @@ export default function DashboardPage() {
         </p>
       </header>
 
+      <Link href="/daily" className="card flex items-center justify-between gap-4 hover:border-indigo-400/50 transition"><div><h2 className="font-semibold">Өдрийн бүртгэл</h2><p className="mt-1 text-sm text-slate-400">Нойр, ажил, дасгал, хэл, мөнгө болон бусад ахицаа тэмдэглэх</p></div><ChevronRightIcon /></Link>
       {/* Stats */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="card">

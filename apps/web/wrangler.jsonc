@@ -16,5 +16,6 @@
   ],
   // The public address, used in the links of password reset emails.
   "vars": { "APP_URL": "https://personal-lifestyle.batbaatarunenbat20.workers.dev" },
+  "triggers": { "crons": ["15 * * * *"] },
   "observability": { "enabled": true }
 }

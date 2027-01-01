@@ -32,9 +32,9 @@ export function secretKey(env: Bindings): string {
   return env.SECRET_KEY;
 }
 
-async function tokenPair(env: Bindings, userId: string, refreshToken: string) {
+async function tokenPair(env: Bindings, userId: string, refreshToken: string, sessionId: string) {
   const now = Math.floor(Date.now() / 1000);
-  const access = await sign({ sub: userId, type: "access", iat: now, exp: now + ACCESS_MINUTES * 60 }, secretKey(env), "HS256");
+  const access = await sign({ sub: userId, sid: sessionId, type: "access", iat: now, exp: now + ACCESS_MINUTES * 60 }, secretKey(env), "HS256");
   return { access_token: access, refresh_token: refreshToken, token_type: "bearer" };
 }
 
@@ -42,20 +42,21 @@ async function tokenPair(env: Bindings, userId: string, refreshToken: string) {
 export async function startSession(env: Bindings, userId: string, userAgent: string | null) {
   secretKey(env);
   const refresh = randomToken();
+  const sessionId = newId();
   await env.DB.batch([
     env.DB.prepare("DELETE FROM auth_sessions WHERE user_id = ? AND expires_at < ?").bind(userId, nowIso()),
     env.DB.prepare("INSERT INTO auth_sessions (id, user_id, refresh_token_hash, user_agent, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-      .bind(newId(), userId, sha256(refresh), userAgent, inFuture(REFRESH_DAYS * 86_400_000), nowIso()),
+      .bind(sessionId, userId, sha256(refresh), userAgent, inFuture(REFRESH_DAYS * 86_400_000), nowIso()),
   ]);
-  return tokenPair(env, userId, refresh);
+  return tokenPair(env, userId, refresh, sessionId);
 }
 
 export const requireUser = createMiddleware<App>(async (c, next) => {
   const token = c.req.header("Authorization")?.match(/^Bearer (.+)$/i)?.[1];
   if (!token) fail(401, "Нэвтрэх шаардлагатай");
   const payload = await verify(token, secretKey(c.env), "HS256").catch(() => null);
-  if (payload?.type !== "access") fail(401, "Token хүчингүй эсвэл хугацаа нь дууссан");
-  const user = await c.env.DB.prepare("SELECT * FROM users WHERE id = ? AND is_active = 1").bind(String(payload.sub)).first<UserRow>();
+  if (payload?.type !== "access" || typeof payload.sid !== "string") fail(401, "Token хүчингүй эсвэл хугацаа нь дууссан");
+  const user = await c.env.DB.prepare("SELECT u.* FROM users u JOIN auth_sessions s ON s.user_id=u.id WHERE u.id=? AND u.is_active=1 AND s.id=? AND s.revoked_at IS NULL AND s.expires_at>?").bind(String(payload.sub),payload.sid,nowIso()).first<UserRow>();
   if (!user) fail(401, "Хэрэглэгч олдсонгүй");
   if (c.req.method !== "GET" && !(await c.env.WRITE_LIMIT.limit({ key: user.id })).success) tooMany();
   c.set("user", user);

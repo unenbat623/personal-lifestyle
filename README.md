@@ -49,3 +49,7 @@ npx wrangler d1 execute DB --remote --command "UPDATE users SET role = 'admin' W
 ```
 
 Дараагийн алхам: [plan.md §12](docs/product/plan.md).
+
+## Өдрийн бүртгэл болон Google синк
+
+2027 оны хөгжүүлэлтийн аудит, шинэ боломжууд, production тохиргоо болон үлдсэн ажлууд: [Daily Life 2027](docs/product/daily-life-2027.md). Google өгөгдөл синк нь нэвтрэлтийн Google OAuth-оос тусдаа зөвшөөрөл шаарддаг. /daily хуудас нь Google холболтгүй үед ч ажиллана.

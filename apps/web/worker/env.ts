@@ -9,6 +9,8 @@ export type Bindings = {
   SECRET_KEY?: string;
   /** Optional: sign in with Google. */
   GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  GOOGLE_TOKEN_KEY?: string;
   /** Optional: password reset emails through resend.com. */
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;

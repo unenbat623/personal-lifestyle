@@ -19,6 +19,7 @@ import {
 
 const NAV = [
   { href: "/dashboard", label: "Өнөөдөр", icon: HomeIcon },
+  { href: "/daily", label: "Бүртгэл", icon: BookIcon },
   { href: "/calendar", label: "Календарь", icon: CalendarIcon },
   { href: "/tasks", label: "Ажлууд", icon: TasksIcon },
   { href: "/habits", label: "Дадал", icon: FlameIcon },
@@ -140,7 +141,7 @@ export default function AppShell({
 
       {/* Mobile bottom nav */}
       <nav className="fixed inset-x-0 bottom-0 z-20 flex border-t border-white/[0.06] bg-black/40 backdrop-blur-xl md:hidden">
-        {NAV.slice(0, 6).map(({ href, label, icon: Ico }) => {
+        {NAV.filter(n=>n.href!=="/settings").map(({ href, label, icon: Ico }) => {
           const active = pathname.startsWith(href);
           return (
             <Link

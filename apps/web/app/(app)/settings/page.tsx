@@ -2,12 +2,19 @@
 
 import { useRouter } from "next/navigation";
 import { useUser } from "@/lib/useUser";
-import { logout } from "@/lib/api";
+import { useState } from "react";
+import { showError } from "@/lib/errors";
+import { logout, exportMyData } from "@/lib/api";
+import GoogleConnections from "@/components/GoogleConnections";
 import { LogoutIcon } from "@/components/icons";
 
 export default function SettingsPage() {
   const user = useUser();
   const router = useRouter();
+  const [exporting,setExporting]=useState(false);
+  async function exportData(){
+    setExporting(true);try{const data=await exportMyData();const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="lifeos-private-backup.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){showError(e)}finally{setExporting(false)}
+  }
 
   async function onLogout() {
     await logout();
@@ -52,6 +59,8 @@ export default function SettingsPage() {
         </div>
       </div>
 
+      <GoogleConnections />
+      <section className="card space-y-3"><h2 className="text-lg font-semibold">Миний мэдээлэл</h2><p className="text-sm text-slate-400">Зорилго, дадал, ажил, тэмдэглэл, өдрийн бүртгэл болон Google хураангуйгаа JSON файл болгон татаж аваарай. Нууц мэдээлэл агуулж болох тул файлыг хувийн, хамгаалалттай газар хадгална уу.</p><button className="btn-ghost" disabled={exporting} onClick={exportData}>{exporting?"Татаж байна…":"Миний бүх бүртгэлийг татах"}</button></section>
       <div className="card">
         <h2 className="card-title">🔐 Нэвтрэлт</h2>
         <p className="mb-4 text-sm text-slate-500">

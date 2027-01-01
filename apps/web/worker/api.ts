@@ -4,6 +4,8 @@ import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import type { App } from "./env";
 import { ValidationError } from "./lib/http";
+import googleSync from "./routes/google-sync";
+import daily from "./routes/daily";
 import auth from "./routes/auth";
 import goals from "./routes/goals";
 import habits from "./routes/habits";
@@ -22,6 +24,8 @@ app.use(bodyLimit({ maxSize: 512 * 1024, onError: (c) => c.json({ detail: "Ил�
 
 app.get("/health", (c) => c.json({ status: "ok" }));
 app.route("/api/v1/auth", auth);
+app.route("/api/v1/daily", daily);
+app.route("/api/v1/google", googleSync);
 app.route("/api/v1/users", users);
 app.route("/api/v1/tasks", tasks);
 app.route("/api/v1/habits", habits);

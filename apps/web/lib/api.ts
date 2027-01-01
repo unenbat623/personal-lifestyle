@@ -280,3 +280,30 @@ export function todayStr(): string {
     d.getDate()
   ).padStart(2, "0")}`;
 }
+
+// Daily tracking — all records belong to the signed-in account.
+export type ActivityCategory = "work"|"study"|"language"|"fitness"|"income"|"expense"|"nutrition"|"social"|"travel"|"personal"|"other";
+export type Checkin = {date:string;sleep_hours:number|null;weight_kg:number|null;energy:number|null;mood:number|null;reflection:string;updated_at:string};
+export type DailyActivity = {id:string;date:string;category:ActivityCategory;title:string;amount:number|null;notes:string;created_at:string};
+export type GoogleSummary = {date:string;calendar_events:number|null;calendar_minutes:number|null;gmail_inbox:number|null;gmail_sent:number|null;tasks_completed:number|null;synced_at:string};
+export type DailyData={checkin:Checkin|null;activities:DailyActivity[];google:GoogleSummary|null};
+export type DailyReport={from:string;to:string;checkins:Omit<Checkin,"reflection"|"updated_at">[];activities:{date:string;category:ActivityCategory;count:number;amount:number|null}[];habits:{date:string;count:number}[];tasks:Record<string,number>;journals:{date:string}[];google:GoogleSummary[]};
+export const getDaily=(date:string)=>authRequest<DailyData>(`/daily/${date}`);
+export const saveCheckin=(date:string,data:Omit<Checkin,"date"|"updated_at">)=>authRequest<Checkin>(`/daily/${date}`,{method:"PUT",body:JSON.stringify(data)});
+export const deleteCheckin=(date:string)=>authRequest<void>(`/daily/${date}`,{method:"DELETE"});
+export const saveActivity=(date:string,data:Omit<DailyActivity,"date"|"created_at">)=>authRequest<DailyActivity>(`/daily/${date}/activity`,{method:"PUT",body:JSON.stringify(data)});
+export const deleteActivity=(date:string,id:string)=>authRequest<void>(`/daily/${date}/activity/${id}`,{method:"DELETE"});
+export const getDailyReport=(from:string,to:string)=>authRequest<DailyReport>(`/daily/report?from=${from}&to=${to}`);
+export type GoogleSource="calendar"|"gmail"|"tasks";
+export type GoogleStatus={configured:boolean;connected:boolean;sources:GoogleSource[];last_success:string|null;last_error:string|null};
+export const googleStatus=()=>authRequest<GoogleStatus>("/google/status");
+export const connectGoogle=(sources:GoogleSource[])=>authRequest<{url:string}>("/google/connect",{method:"POST",body:JSON.stringify({sources})});
+export const syncGoogle=(date:string)=>authRequest<unknown>("/google/sync",{method:"POST",body:JSON.stringify({date})});
+export const disconnectGoogle=()=>authRequest<{revoked:boolean}>("/google/connection",{method:"DELETE"});
+export function dateInZone(tz:string,date=new Date()):string{
+  return new Intl.DateTimeFormat("en-CA",{timeZone:tz,year:"numeric",month:"2-digit",day:"2-digit"}).format(date);
+}
+
+export const addStarterHabits=()=>authRequest<{created:number}>("/daily/starter",{method:"POST",body:"{}"});
+
+export const exportMyData=()=>authRequest<unknown>("/users/me/export");

@@ -51,7 +51,7 @@ auth.post("/google", async (c) => {
     await c.env.DB.batch([
       c.env.DB.prepare(
         `INSERT INTO users (id, email, name, auth_provider, google_id, avatar_url, created_at) VALUES (?, ?, ?, 'google', ?, ?, ?)
-         ON CONFLICT(email) DO UPDATE SET google_id = excluded.google_id, auth_provider = 'google', hashed_password = NULL,
+         ON CONFLICT(email) DO UPDATE SET google_id = excluded.google_id, auth_provider = 'google', hashed_password = NULL, reset_token_hash = NULL, reset_expires_at = NULL,
            name = coalesce(name, excluded.name), avatar_url = coalesce(avatar_url, excluded.avatar_url)`,
       ).bind(newId(), google.email, google.name ?? null, google.sub, google.picture ?? null, nowIso()),
       c.env.DB.prepare("DELETE FROM auth_sessions WHERE user_id = (SELECT id FROM users WHERE email = ?)").bind(google.email),

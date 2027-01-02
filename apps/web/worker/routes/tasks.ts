@@ -6,7 +6,7 @@ import { assignments, fail, newId, nowIso, readBody } from "../lib/http";
 
 const COLUMNS = "id, title, description, status, priority, due_date, completed_at, created_at";
 
-const title = z.string().min(1).max(255);
+const title = z.string().trim().min(1).max(255);
 const priority = z.enum(["low", "medium", "high"]);
 const TaskCreate = z.object({
   title,
@@ -51,11 +51,12 @@ tasks.patch("/:id", async (c) => {
   const set = assignments({
     ...sent,
     ...(clear_due_date && { due_date: null }),
-    ...(sent.status && { completed_at: sent.status === "completed" ? now : null }),
+    ...(sent.status && sent.status !== "completed" && { completed_at: null }),
     updated_at: now,
   });
-  const task = await c.env.DB.prepare(`UPDATE tasks SET ${set.sql} WHERE id = ? AND user_id = ? RETURNING ${COLUMNS}`)
-    .bind(...set.values, c.req.param("id"), c.var.user.id).first();
+  const complete = sent.status === "completed";
+  const task = await c.env.DB.prepare(`UPDATE tasks SET ${set.sql}${complete ? ", completed_at=COALESCE(completed_at,?)" : ""} WHERE id = ? AND user_id = ? RETURNING ${COLUMNS}`)
+    .bind(...set.values, ...(complete ? [now] : []), c.req.param("id"), c.var.user.id).first();
   if (!task) fail(404, "Task олдсонгүй");
   return c.json(task);
 });

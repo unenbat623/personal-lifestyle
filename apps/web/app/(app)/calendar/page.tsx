@@ -1,11 +1,12 @@
 "use client";
 
+import { useUser } from "@/lib/useUser";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   listJournal,
   listTasks,
-  todayStr,
+  dateInZone,
   updateTask,
   type JournalEntry,
   type Task,
@@ -26,10 +27,11 @@ function fmt(d: Date): string {
 }
 
 export default function CalendarPage() {
-  const today = todayStr();
+  const user = useUser();
+  const today = dateInZone(user.timezone);
   const [cursor, setCursor] = useState(() => {
-    const n = new Date();
-    return new Date(n.getFullYear(), n.getMonth(), 1);
+    const [year,month] = today.split("-").map(Number);
+    return new Date(year, month - 1, 1);
   });
   const [selected, setSelected] = useState(today);
   const [tasks, setTasks] = useState<Task[]>([]);

@@ -8,7 +8,7 @@ import { fail, newId, nowIso, readBody } from "../lib/http";
 type HabitRow = { id: string; name: string; emoji: string; color: string; target_per_week: number };
 
 const HabitCreate = z.object({
-  name: z.string().min(1).max(120),
+  name: z.string().trim().min(1).max(120),
   emoji: z.string().max(16).default("✅"),
   color: z.string().max(16).default("#6366f1"),
   target_per_week: z.int().min(1).max(7).default(7),

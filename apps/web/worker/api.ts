@@ -20,6 +20,17 @@ app.use(async (c, next) => {
   await next();
   c.header("Cache-Control", "no-store");
 });
+// Browser sessions use a custom header, and unsafe requests cannot cross origins.
+app.use(async (c, next) => {
+  if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
+    const origin = c.req.header("origin");
+    const site = c.req.header("sec-fetch-site");
+    if ((origin && origin !== new URL(c.req.url).origin) || site === "cross-site") {
+      return c.json({ detail: "Хөндлөн эх сурвалжаас хүсэлт илгээх боломжгүй" }, 403);
+    }
+  }
+  await next();
+});
 app.use(bodyLimit({ maxSize: 512 * 1024, onError: (c) => c.json({ detail: "Илгээсэн мэдээлэл хэт том байна" }, 413) }));
 
 app.get("/health", (c) => c.json({ status: "ok" }));

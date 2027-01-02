@@ -50,3 +50,10 @@ Existing: Dashboard, Calendar (task due dates), Tasks, Habits, Goals, Journal, S
 - Hourly cron `15 * * * *` confirmed in Worker settings. It is a no-op until Google integration credentials and a user-approved connection exist. Cloudflare's existing app secret was retained. No secret value or private data is recorded here.
 - Google Cloud Console access returned HTTP 403 in the available browser. OAuth client and API setup remain outstanding; do not label automatic Google import as operational until consent and a real successful sync are verified.
 - For later production releases: verify a fresh D1 recovery point, apply and verify new migrations separately, then manually dispatch the workflow with the database confirmation checked. Keep the deployment token restricted to this Worker; do not grant account-wide storage or other app access. Roll back Worker version in Cloudflare if a release fails; only restore D1 to a specific bookmark after assessing any later writes and obtaining approval.
+
+### Reliability and privacy follow-up
+- Browser sessions use same-origin, HttpOnly cookies (Secure on HTTPS), with an explicit header and cross-origin write protection. Legacy refresh tokens are exchanged once and cleared; the bearer API remains compatible.
+- Profile timezone is editable and calendar, daily, dashboard and journal dates use the account timezone. Repeated completion preserves the original task completion timestamp.
+- Verified Google subject identity cannot silently take over an existing email account; explicit linking of an existing account is not implemented.
+- Daily summary and mobile navigation are improved; no database schema changes are required.
+- API and browser-session client regression coverage includes rotation, logout, CSRF, account collision, profile validation and isolation, and concurrent refresh. Google OAuth and signed-in production browser validation remain separately required.

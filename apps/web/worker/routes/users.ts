@@ -2,12 +2,28 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { App, UserRow } from "../env";
 import { requireAdmin, requireUser, toUserOut } from "../lib/auth";
-import { fail, readBody } from "../lib/http";
+import { assignments, fail, readBody } from "../lib/http";
 
 const users = new Hono<App>();
 users.use(requireUser);
 
 users.get("/me", (c) => c.json(toUserOut(c.var.user)));
+const timezone = z.string().min(1).max(80).refine(value => {
+  try { new Intl.DateTimeFormat("en", { timeZone: value }).format(); return true; }
+  catch { return false; }
+}, "Цагийн бүс хүчингүй байна");
+users.patch("/me", async c => {
+  const body = await readBody(c, z.strictObject({
+    name: z.string().trim().max(120).nullable().optional(),
+    timezone: timezone.optional(),
+  }).refine(v => Object.keys(v).length > 0));
+  const fields = assignments({ ...body, ...("name" in body && { name: body.name || null }) });
+  const row = await c.env.DB.prepare(`UPDATE users SET ${fields.sql} WHERE id=? RETURNING *`)
+    .bind(...fields.values,c.var.user.id).first<UserRow>();
+  if (!row) fail(404,"Хэрэглэгч олдсонгүй");
+  return c.json(toUserOut(row));
+});
+
 
 // User-owned plain JSON backup. Deliberately excludes passwords, tokens and sessions.
 users.get("/me/export", async c => {

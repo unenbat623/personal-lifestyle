@@ -1,12 +1,13 @@
 "use client";
 
+import { useUser } from "@/lib/useUser";
 import { useCallback, useEffect, useState } from "react";
 import { showError } from "@/lib/errors";
 import {
   ApiError,
   getJournal,
   listJournal,
-  todayStr,
+  dateInZone,
   upsertJournal,
   type JournalEntry,
 } from "@/lib/api";
@@ -14,7 +15,8 @@ import {
 const MOODS = ["😞", "😕", "😐", "🙂", "😄"];
 
 export default function JournalPage() {
-  const [date, setDate] = useState(todayStr());
+  const user = useUser();
+  const [date, setDate] = useState(dateInZone(user.timezone));
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -91,7 +93,7 @@ export default function JournalPage() {
               type="date"
               className="input w-auto"
               value={date}
-              max={todayStr()}
+              max={dateInZone(user.timezone)}
               onChange={(e) => openDate(e.target.value)}
             />
             <div className="flex gap-1.5">

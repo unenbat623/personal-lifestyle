@@ -102,13 +102,20 @@ test("google creates an account once", async () => {
   expect((await me((await google()).body.access_token)).id).toBe(profile.id);
 });
 
-test("google links an existing email and drops the unverified password and its sessions", async () => {
+test("google never silently replaces an existing password identity", async () => {
   const old = await t.register();
   const { id } = await me(old.access_token);
-  const { body } = await google({ email: account.email });
-  expect(await me(body.access_token)).toMatchObject({ id, email: account.email });
-  expect((await login()).status).toBe(401);
-  expect((await t.call("POST", "/auth/refresh", { body: { refresh_token: old.refresh_token } })).status).toBe(401);
+  expect((await google({ email: account.email })).status).toBe(409);
+  expect(await me(old.access_token)).toMatchObject({ id, email: account.email, auth_provider: "email" });
+  expect((await login()).status).toBe(200);
+  expect((await t.call("POST", "/auth/refresh", { body: { refresh_token: old.refresh_token } })).status).toBe(200);
+});
+
+test("different Google subject cannot take over a linked email", async () => {
+  const first = await google();
+  expect(first.status).toBe(200);
+  expect((await google({ sub: "another-google-user" })).status).toBe(409);
+  expect((await me(first.body.access_token)).email).toBe("guser@example.com");
 });
 
 test("google tokens for another site, from another issuer or without a verified email are refused", async () => {

@@ -4,6 +4,7 @@ import { createMiddleware } from "hono/factory";
 import { sign, verify } from "hono/jwt";
 import type { App, Bindings, UserRow } from "../env";
 import { fail, newId, nowIso } from "./http";
+import { cookieAccess } from "./session-cookies";
 
 const ACCESS_MINUTES = 15;
 const REFRESH_DAYS = 30;
@@ -52,7 +53,7 @@ export async function startSession(env: Bindings, userId: string, userAgent: str
 }
 
 export const requireUser = createMiddleware<App>(async (c, next) => {
-  const token = c.req.header("Authorization")?.match(/^Bearer (.+)$/i)?.[1];
+  const token = c.req.header("Authorization")?.match(/^Bearer (.+)$/i)?.[1] ?? cookieAccess(c);
   if (!token) fail(401, "Нэвтрэх шаардлагатай");
   const payload = await verify(token, secretKey(c.env), "HS256").catch(() => null);
   if (payload?.type !== "access" || typeof payload.sid !== "string") fail(401, "Token хүчингүй эсвэл хугацаа нь дууссан");

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { GoogleIcon } from "@/components/icons";
-import { ApiError, fetchAuthConfig, login, loginWithGoogle, register, saveTokens } from "@/lib/api";
+import { ApiError, fetchAuthConfig, login, loginWithGoogle, register, clearLegacyTokens } from "@/lib/api";
 
 declare global {
   interface Window {
@@ -61,8 +61,8 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
     setErrorType(null);
     setLoading(true);
     try {
-      const tokens = await loginWithGoogle(idToken);
-      saveTokens(tokens);
+      await loginWithGoogle(idToken);
+      clearLegacyTokens();
       router.push("/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Google нэвтрэлт амжилтгүй боллоо");
@@ -131,11 +131,10 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
     setErrorType(null);
     setLoading(true);
     try {
-      const tokens =
-        mode === "login"
-          ? await login(email, password)
-          : await register(email, password, name);
-      saveTokens(tokens);
+      await (mode === "login"
+          ? login(email, password)
+          : register(email, password, name));
+      clearLegacyTokens();
       router.push("/dashboard");
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "Сервертэй холбогдож чадсангүй. Интернэтээ шалгана уу.";

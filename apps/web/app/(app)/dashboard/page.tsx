@@ -9,7 +9,7 @@ import {
   listHabits,
   listJournal,
   listTasks,
-  todayStr,
+  dateInZone,
   toggleHabit,
   updateTask,
   type Goal,
@@ -62,7 +62,7 @@ export default function DashboardPage() {
   const [weather, setWeather] = useState<Weather | "failed" | null>(null);
   const [newTask, setNewTask] = useState("");
 
-  const today = todayStr();
+  const today = dateInZone(user.timezone, now);
 
   const reload = useCallback(() => {
     listTasks().then(setTasks).catch(showError);
@@ -113,7 +113,10 @@ export default function DashboardPage() {
   const bestStreak = habits.reduce((m, h) => Math.max(m, h.streak), 0);
   const activeGoals = goals.filter((g) => g.status === "active").slice(0, 3);
 
-  const hour = now.getHours();
+  const parts = new Intl.DateTimeFormat("en-GB",{timeZone:user.timezone,hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(now);
+  const hour = Number(parts.find(p=>p.type==="hour")?.value??0);
+  const minute = parts.find(p=>p.type==="minute")?.value??"00";
+  const zonedDate = new Date(today+"T00:00:00Z");
   const greeting =
     hour < 5 ? "Сайхан амраарай" : hour < 12 ? "Өглөөний мэнд" : hour < 18 ? "Өдрийн мэнд" : "Оройн мэнд";
 
@@ -145,14 +148,14 @@ export default function DashboardPage() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm text-slate-400">
-            {WEEKDAYS[now.getDay()]}, {MONTHS[now.getMonth()]} {now.getDate()}, {now.getFullYear()}
+            {WEEKDAYS[zonedDate.getUTCDay()]}, {MONTHS[zonedDate.getUTCMonth()]} {zonedDate.getUTCDate()}, {zonedDate.getUTCFullYear()}
           </p>
           <h1 className="mt-1 text-3xl font-bold tracking-tight">
             {greeting}, {user.name?.split(" ")[0] ?? "танд"} 👋
           </h1>
         </div>
         <p className="text-4xl font-bold tabular-nums text-slate-300">
-          {String(now.getHours()).padStart(2, "0")}:{String(now.getMinutes()).padStart(2, "0")}
+          {String(hour).padStart(2, "0")}:{minute}
         </p>
       </header>
 

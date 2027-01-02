@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { logout, type UserOut } from "@/lib/api";
-import { ERROR_EVENT } from "@/lib/errors";
+import { ERROR_EVENT, showError } from "@/lib/errors";
 import {
   BookIcon,
   CalendarIcon,
@@ -47,8 +47,7 @@ export default function AppShell({
   useEffect(() => setError(""), [pathname]);
 
   async function onLogout() {
-    await logout();
-    router.replace("/login");
+    try { await logout(); router.replace("/login"); } catch (err) { showError(err); }
   }
 
   return (
@@ -114,7 +113,7 @@ export default function AppShell({
       </aside>
 
       {/* Content */}
-      <div className="flex-1 pb-20 md:ml-60 md:pb-0">
+      <div className="min-w-0 flex-1 pb-[calc(5rem_+_env(safe-area-inset-bottom))] md:ml-60 md:pb-0">
         <header className="flex items-center justify-between px-4 pt-[calc(1rem_+_env(safe-area-inset-top))] md:hidden">
           <Link href="/dashboard" className="flex items-center gap-2">
             <img src="/icon.svg" alt="" className="h-8 w-8" />
@@ -140,14 +139,15 @@ export default function AppShell({
       )}
 
       {/* Mobile bottom nav */}
-      <nav className="fixed inset-x-0 bottom-0 z-20 flex border-t border-white/[0.06] bg-black/40 backdrop-blur-xl md:hidden">
+      <nav aria-label="Үндсэн цэс" className="fixed inset-x-0 bottom-0 z-20 flex overflow-x-auto border-t border-white/[0.06] bg-black/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
         {NAV.filter(n=>n.href!=="/settings").map(({ href, label, icon: Ico }) => {
           const active = pathname.startsWith(href);
           return (
             <Link
               key={href}
               href={href}
-              className={`flex flex-1 flex-col items-center gap-1 py-2.5 text-[10px] font-medium ${
+              aria-current={active ? "page" : undefined}
+              className={`flex min-w-[52px] flex-1 flex-col items-center gap-1 px-1 py-2.5 text-[10px] font-medium ${
                 active ? "text-indigo-400" : "text-slate-500"
               }`}
             >

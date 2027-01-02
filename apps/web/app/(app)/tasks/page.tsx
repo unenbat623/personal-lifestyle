@@ -1,11 +1,12 @@
 "use client";
 
+import { useUser } from "@/lib/useUser";
 import { useCallback, useEffect, useState } from "react";
 import {
   createTask,
   deleteTask,
   listTasks,
-  todayStr,
+  dateInZone,
   updateTask,
   type Task,
 } from "@/lib/api";
@@ -20,13 +21,14 @@ const PRIORITY_STYLE: Record<string, string> = {
 };
 
 export default function TasksPage() {
+  const user = useUser();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [title, setTitle] = useState("");
   const [priority, setPriority] = useState("medium");
   const [dueDate, setDueDate] = useState("");
   const [showDone, setShowDone] = useState(false);
 
-  const today = todayStr();
+  const today = dateInZone(user.timezone);
   const reload = useCallback(() => {
     listTasks().then(setTasks).catch(showError);
   }, []);

@@ -17,6 +17,13 @@ export function testApi() {
     env: {} as Bindings,
     /** Rate limiters refuse when this is set. */
     limited: false,
+    async raw(method: string, path: string, options: { body?: unknown; headers?:Record<string,string> } = {}) {
+      return api.request(`https://life.test/api/v1${path}`, {
+        method,
+        headers: { "Content-Type":"application/json", ...(options.headers??{}) },
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      }, t.env, ctx);
+    },
     async call(method: string, path: string, options: { body?: unknown; token?: string } = {}) {
       const response = await api.request(`/api/v1${path}`, {
         method,

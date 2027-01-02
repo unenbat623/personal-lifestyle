@@ -1,11 +1,7 @@
 // The API runs in the same Worker as this app.
 const API_BASE = "/api/v1";
 
-export interface TokenPair {
-  access_token: string;
-  refresh_token: string;
-  token_type: string;
-}
+type CookieSession = { token_type: "cookie" };
 
 export interface UserOut {
   id: string;
@@ -76,90 +72,72 @@ export class ApiError extends Error {
   }
 }
 
-// MVP starter keeps tokens in localStorage; move the refresh token to an
-// httpOnly cookie before production (see docs/security).
+// Transition: exchange any previous browser token once for HttpOnly cookies, then erase it.
 const ACCESS_KEY = "lifeos_access_token";
 const REFRESH_KEY = "lifeos_refresh_token";
-
-export function saveTokens(tokens: TokenPair) {
-  localStorage.setItem(ACCESS_KEY, tokens.access_token);
-  localStorage.setItem(REFRESH_KEY, tokens.refresh_token);
+function legacyRefresh(): string | null {
+  try { return typeof window === "undefined" ? null : localStorage.getItem(REFRESH_KEY); }
+  catch { return null; }
 }
-
-export function clearTokens() {
-  localStorage.removeItem(ACCESS_KEY);
-  localStorage.removeItem(REFRESH_KEY);
-}
-
-export function getAccessToken(): string | null {
-  return typeof window === "undefined" ? null : localStorage.getItem(ACCESS_KEY);
+export function clearLegacyTokens() {
+  try { localStorage.removeItem(ACCESS_KEY); localStorage.removeItem(REFRESH_KEY); }
+  catch { /* Cookies remain usable when storage is disabled. */ }
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
-  });
+  const headers = new Headers(init.headers);
+  headers.set("Content-Type", "application/json");
+  headers.set("X-LifeOS-Session", "cookie");
+  const res = await fetch(`${API_BASE}${path}`, { ...init, headers, credentials: "same-origin" });
   if (!res.ok) {
     let detail = `Хүсэлт амжилтгүй (${res.status})`;
     try {
       const body = await res.json();
       if (typeof body.detail === "string") detail = body.detail;
-    } catch {
-      // keep default message
-    }
+      else if (Array.isArray(body.detail)) detail = body.detail.map((i: { msg?: string }) => i.msg).filter(Boolean).join("; ") || detail;
+    } catch { /* keep default message */ }
     throw new ApiError(detail, res.status);
   }
   if (res.status === 204) return undefined as T;
   return res.json();
 }
 
-let refreshing: Promise<TokenPair | null> | null = null;
-
-/** A refresh token works once, so requests that expire together must share one refresh. */
-export function refreshTokens(): Promise<TokenPair | null> {
-  refreshing ??= exchangeRefreshToken().finally(() => (refreshing = null));
+let refreshing: Promise<boolean> | null = null;
+async function exchangeSession(): Promise<boolean> {
+  // Another tab may have refreshed while this request waited for the browser lock.
+  try { await request<UserOut>("/users/me"); clearLegacyTokens(); return true; }
+  catch (err) { if (!(err instanceof ApiError) || err.status !== 401) throw err; }
+  try {
+    await request<CookieSession>("/auth/refresh", {
+      method: "POST", body: JSON.stringify({ refresh_token: legacyRefresh() ?? undefined }),
+    });
+    clearLegacyTokens();
+    return true;
+  } catch (err) {
+    if (!(err instanceof ApiError) || err.status !== 401) throw err;
+    // Do not clear cookies: another tab might have rotated the same refresh token.
+    try { await request<UserOut>("/users/me"); clearLegacyTokens(); return true; }
+    catch (again) { if (!(again instanceof ApiError) || again.status !== 401) throw again; }
+    clearLegacyTokens();
+    return false;
+  }
+}
+async function withSessionLock<T>(run:()=>Promise<T>):Promise<T>{
+  return typeof navigator !== "undefined" && navigator.locks
+    ? await navigator.locks.request("lifeos-session-refresh", run)
+    : await run();
+}
+function refreshSession(): Promise<boolean> {
+  refreshing ??= withSessionLock(exchangeSession).finally(() => { refreshing = null; });
   return refreshing;
 }
 
-async function exchangeRefreshToken(): Promise<TokenPair | null> {
-  const refresh = localStorage.getItem(REFRESH_KEY);
-  if (!refresh) return null;
-  try {
-    const tokens = await request<TokenPair>("/auth/refresh", {
-      method: "POST",
-      body: JSON.stringify({ refresh_token: refresh }),
-    });
-    saveTokens(tokens);
-    return tokens;
-  } catch (err) {
-    // Being offline or rate limited does not end the session.
-    if (!(err instanceof ApiError) || err.status !== 401) throw err;
-    clearTokens();
-    return null;
-  }
-}
-
-/** Authenticated request with automatic one-shot token refresh on 401. */
 async function authRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const access = getAccessToken();
-  if (!access) throw new ApiError("Нэвтрээгүй байна", 401);
-  try {
-    return await request<T>(path, {
-      ...init,
-      headers: { ...(init.headers ?? {}), Authorization: `Bearer ${access}` },
-    });
-  } catch (err) {
+  try { const value = await request<T>(path, init); clearLegacyTokens(); return value; }
+  catch (err) {
     if (!(err instanceof ApiError) || err.status !== 401) throw err;
-    const refreshed = await refreshTokens();
-    if (!refreshed) throw new ApiError("Нэвтрээгүй байна", 401);
-    return request<T>(path, {
-      ...init,
-      headers: {
-        ...(init.headers ?? {}),
-        Authorization: `Bearer ${refreshed.access_token}`,
-      },
-    });
+    if (!(await refreshSession())) throw new ApiError("Нэвтрээгүй байна", 401);
+    return request<T>(path, init);
   }
 }
 
@@ -169,21 +147,21 @@ export const fetchAuthConfig = () =>
   request<{ google_client_id: string | null; email: boolean }>("/auth/config");
 
 export function register(email: string, password: string, name: string) {
-  return request<TokenPair>("/auth/register", {
+  return request<CookieSession>("/auth/register", {
     method: "POST",
     body: JSON.stringify({ email, password, name: name || null }),
   });
 }
 
 export function login(email: string, password: string) {
-  return request<TokenPair>("/auth/login", {
+  return request<CookieSession>("/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
 }
 
 export function loginWithGoogle(idToken: string) {
-  return request<TokenPair>("/auth/google", {
+  return request<CookieSession>("/auth/google", {
     method: "POST",
     body: JSON.stringify({ id_token: idToken }),
   });
@@ -204,21 +182,17 @@ export function resetPassword(email: string, token: string, newPassword: string)
 }
 
 export async function logout() {
-  const refresh = localStorage.getItem(REFRESH_KEY);
-  if (refresh) {
-    try {
-      await request<void>("/auth/logout", {
-        method: "POST",
-        body: JSON.stringify({ refresh_token: refresh }),
-      });
-    } catch {
-      // session may already be revoked; still clear local state
-    }
-  }
-  clearTokens();
+  // An offline logout cannot clear an HttpOnly cookie; report failure rather than pretending.
+  await withSessionLock(async()=>{
+    await request<void>("/auth/logout", {
+      method: "POST", body: JSON.stringify({ refresh_token: legacyRefresh() ?? undefined }),
+    });
+    clearLegacyTokens();
+  });
 }
 
 export const fetchMe = () => authRequest<UserOut>("/users/me");
+export const updateProfile = (data: {name?:string|null;timezone?:string}) => authRequest<UserOut>("/users/me",{method:"PATCH",body:JSON.stringify(data)});
 
 // ---------- Tasks ----------
 

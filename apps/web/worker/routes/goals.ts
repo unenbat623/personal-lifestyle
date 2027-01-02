@@ -6,7 +6,7 @@ import { assignments, fail, newId, nowIso, readBody } from "../lib/http";
 
 const COLUMNS = "id, title, why, category, status, target_date, current_value, target_value, unit, created_at";
 
-const title = z.string().min(1).max(255);
+const title = z.string().trim().min(1).max(255);
 const category = z.string().max(30);
 const GoalCreate = z.object({
   title,

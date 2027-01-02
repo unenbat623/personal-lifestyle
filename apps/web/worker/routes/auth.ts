@@ -6,6 +6,7 @@ import { emailEnabled, sendResetEmail } from "../lib/email";
 import { verifyGoogleToken } from "../lib/google";
 import { fail, newId, nowIso, readBody } from "../lib/http";
 import { hashPassword, verifyPassword } from "../lib/password";
+import { clearSessionCookies, cookieMode, cookieRefresh, sessionResponse } from "../lib/session-cookies";
 
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 const password = z.string().min(8).max(128);
@@ -25,7 +26,7 @@ auth.post("/register", async (c) => {
     "INSERT INTO users (id, email, hashed_password, name, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING RETURNING id",
   ).bind(newId(), body.email, await hashPassword(body.password), body.name ?? null, nowIso()).first<{ id: string }>();
   if (!user) fail(409, "Энэ имэйл хаяг бүртгэлтэй байна");
-  return c.json(await startSession(c.env, user.id, agent(c.req.header("user-agent"))), 201);
+  return sessionResponse(c, await startSession(c.env, user.id, agent(c.req.header("user-agent"))), 201);
 });
 
 auth.post("/login", async (c) => {
@@ -35,7 +36,7 @@ auth.post("/login", async (c) => {
   const user = await c.env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(body.email).first<UserRow>();
   if (!(await verifyPassword(body.password, user?.hashed_password)) || !user) fail(401, "Имэйл эсвэл нууц үг буруу байна");
   if (!user.is_active) fail(401, "Бүртгэл идэвхгүй байна");
-  return c.json(await startSession(c.env, user.id, agent(c.req.header("user-agent"))));
+  return sessionResponse(c, await startSession(c.env, user.id, agent(c.req.header("user-agent"))));
 });
 
 auth.post("/google", async (c) => {
@@ -46,20 +47,17 @@ auth.post("/google", async (c) => {
   const find = () => c.env.DB.prepare("SELECT * FROM users WHERE google_id = ?").bind(google.sub).first<UserRow>();
   let user = await find();
   if (!user) {
-    // Sign-up does not verify addresses, so an existing password may belong to someone who typed this
-    // address before its owner did. Google proved the owner: drop that password and its sessions.
-    await c.env.DB.batch([
-      c.env.DB.prepare(
-        `INSERT INTO users (id, email, name, auth_provider, google_id, avatar_url, created_at) VALUES (?, ?, ?, 'google', ?, ?, ?)
-         ON CONFLICT(email) DO UPDATE SET google_id = excluded.google_id, auth_provider = 'google', hashed_password = NULL, reset_token_hash = NULL, reset_expires_at = NULL,
-           name = coalesce(name, excluded.name), avatar_url = coalesce(avatar_url, excluded.avatar_url)`,
-      ).bind(newId(), google.email, google.name ?? null, google.sub, google.picture ?? null, nowIso()),
-      c.env.DB.prepare("DELETE FROM auth_sessions WHERE user_id = (SELECT id FROM users WHERE email = ?)").bind(google.email),
-    ]);
+    // A matching email must never silently overwrite a pre-existing identity or password.
+    // Account linking should require an authenticated, explicit linking flow.
+    await c.env.DB.prepare(
+      `INSERT INTO users (id, email, name, auth_provider, google_id, avatar_url, created_at)
+       VALUES (?, ?, ?, 'google', ?, ?, ?) ON CONFLICT DO NOTHING`,
+    ).bind(newId(), google.email, google.name ?? null, google.sub, google.picture ?? null, nowIso()).run();
     user = await find();
   }
-  if (!user?.is_active) fail(400, "Бүртгэл идэвхгүй байна");
-  return c.json(await startSession(c.env, user.id, agent(c.req.header("user-agent"))));
+  if (!user) fail(409, "Энэ имэйлээр өмнө нь бүртгүүлсэн байна. Өмнөх хэлбэрээрээ нэвтэрнэ үү.");
+  if (!user.is_active) fail(400, "Бүртгэл идэвхгүй байна");
+  return sessionResponse(c, await startSession(c.env, user.id, agent(c.req.header("user-agent"))));
 });
 
 auth.post("/refresh", async (c) => {
@@ -67,20 +65,25 @@ auth.post("/refresh", async (c) => {
   // Not AUTH_LIMIT: every open tab does this each quarter of an hour, and offices share one address.
   const { success } = await c.env.WRITE_LIMIT.limit({ key: `refresh:${c.req.header("cf-connecting-ip") ?? "local"}` });
   if (!success) fail(429, "Хэт олон хүсэлт илгээлээ. Нэг минут хүлээгээд дахин оролдоно уу");
-  const { refresh_token } = await readBody(c, z.object({ refresh_token: token }));
+  const body = await readBody(c, z.object({ refresh_token: token.optional() }));
+  // Cookie sessions take precedence. An old browser can exchange its existing legacy token once.
+  const refresh_token = cookieRefresh(c) ?? body.refresh_token;
+  if (!refresh_token) fail(401, "Session хүчингүй байна");
   // One statement checks and revokes, so a token can be exchanged only once.
   const session = await c.env.DB.prepare(
     `UPDATE auth_sessions SET revoked_at = ?1 WHERE refresh_token_hash = ?2 AND revoked_at IS NULL AND expires_at > ?1
      AND user_id IN (SELECT id FROM users WHERE is_active = 1) RETURNING user_id, user_agent`,
   ).bind(nowIso(), sha256(refresh_token)).first<{ user_id: string; user_agent: string | null }>();
   if (!session) fail(401, "Session хүчингүй байна");
-  return c.json(await startSession(c.env, session.user_id, session.user_agent));
+  return sessionResponse(c, await startSession(c.env, session.user_id, session.user_agent));
 });
 
 auth.post("/logout", async (c) => {
-  const { refresh_token } = await readBody(c, z.object({ refresh_token: token }));
-  await c.env.DB.prepare("UPDATE auth_sessions SET revoked_at = ? WHERE refresh_token_hash = ? AND revoked_at IS NULL")
+  const body = await readBody(c, z.object({ refresh_token: token.optional() }));
+  const refresh_token = cookieRefresh(c) ?? body.refresh_token;
+  if (refresh_token) await c.env.DB.prepare("UPDATE auth_sessions SET revoked_at = ? WHERE refresh_token_hash = ? AND revoked_at IS NULL")
     .bind(nowIso(), sha256(refresh_token)).run();
+  if (cookieMode(c)) clearSessionCookies(c);
   return c.body(null, 204);
 });
 
